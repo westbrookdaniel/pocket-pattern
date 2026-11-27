@@ -116,7 +116,8 @@ function render() {
   updateGrid();
   $('undo').disabled = !history.length || busy;
   $('play').disabled = (!pattern.bpm && !pending) || (busy && mode !== 'review');
-  $('play').textContent = playing === 'loop' ? '■ Stop' : '▶ Play loop';
+  $('play').dataset.symbol = playing === 'loop' ? 'stop' : 'play';
+  $('play').textContent = playing === 'loop' ? 'Stop' : 'Play loop';
   $('range').replaceChildren();
   if (track !== 'Drums') {
     for (const [label, delta] of [

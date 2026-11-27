@@ -58,7 +58,7 @@ export function takeControls(state, actions) {
       : first
         ? 'Perform two bars, then finish the take.'
         : 'Start after the two count-in clicks. The take ends after two bars.';
-    add('■ Finish take', actions.finish, 'recording');
+    add('Finish take', actions.finish, 'recording').dataset.symbol = 'stop';
     add('Cancel', actions.cancel);
   } else if (mode === 'review') {
     title.textContent = first ? 'Check the pulse' : 'Check your ' + track.toLowerCase() + ' take';
@@ -67,7 +67,12 @@ export function takeControls(state, actions) {
         ? 'Does the click land on your beat?'
         : 'Too few hits to infer a pulse. Set the BPM and listen.'
       : 'Hear the take against the pulse, then keep it to replace this track.';
-    add(playing === 'raw' ? '■ Stop take' : '▶ Hear pulse', actions.hear, '', 'audition');
+    add(
+      playing === 'raw' ? 'Stop take' : 'Hear pulse',
+      actions.hear,
+      '',
+      'audition',
+    ).dataset.symbol = playing === 'raw' ? 'stop' : 'play';
     if (first) {
       add('½ tempo', () => actions.bpm(pending.bpm / 2)).disabled = pending.bpm < 60;
       add('2× tempo', () => actions.bpm(pending.bpm * 2)).disabled = pending.bpm > 150;
@@ -90,9 +95,15 @@ export function takeControls(state, actions) {
       : melodic
         ? 'Use headphones and sing one note at a time over the loop.'
         : 'Use headphones to beatbox a new drum take over the loop.';
-    add('● Record ' + track.toLowerCase(), actions.record, 'primary');
+    add('Record ' + track.toLowerCase(), actions.record, 'primary').dataset.symbol = 'record';
     if (first) add('Try example beat', actions.demo);
-    if (latest) add(playing === 'raw' ? '■ Stop take' : '▶ Original take', actions.hear);
+    if (latest)
+      add(
+        playing === 'raw' ? 'Stop take' : 'Original take',
+        actions.hear,
+        '',
+        'original',
+      ).dataset.symbol = playing === 'raw' ? 'stop' : 'play';
   }
   const focused = box.contains(document.activeElement);
   for (const old of [...box.children]) if (!ordered.includes(old)) old.remove();

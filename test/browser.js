@@ -40,15 +40,15 @@ async function session(wav, run) {
 }
 try {
   await session(root + 'src/audio/example.wav', async (page, button) => {
-    await button('● Record drums').click();
-    await button('■ Finish take').waitFor();
+    await button('Record drums').click();
+    await button('Finish take').waitFor();
     await page.waitForTimeout(4300);
-    await button('■ Finish take').click();
+    await button('Finish take').click();
     await page.getByRole('heading', { name: 'Check the pulse' }).waitFor();
     assert.ok((await page.locator('#Drums [aria-pressed="true"]').count()) > 2);
     const bpm = await page.getByLabel('Take tempo in BPM').inputValue();
-    await button('▶ Hear pulse').click();
-    await button('■ Stop take').click();
+    await button('Hear pulse').click();
+    await button('Stop take').click();
     await button('Use ' + bpm + ' BPM').click();
     const pad = page.locator('#Drums .pad').first(),
       before = await pad.getAttribute('aria-pressed');
@@ -57,15 +57,15 @@ try {
     await button('Undo').click();
     assert.equal(await pad.getAttribute('aria-pressed'), before);
     await button('Bar 2').click();
-    await button('▶ Play loop').click();
-    await button('■ Stop').click();
+    await button('Play loop').click();
+    await button('Stop').click();
     await page.reload();
     assert.equal(await page.locator('#rate').textContent(), bpm);
     await page.locator('summary').click();
     await button('Record kick').click();
-    await button('■ Finish take').waitFor();
+    await button('Finish take').waitFor();
     await page.waitForTimeout(1750);
-    await button('■ Finish take').click();
+    await button('Finish take').click();
     await page.waitForFunction(() =>
       document.querySelector('#message').textContent.includes('examples learned'),
     );
@@ -86,7 +86,7 @@ try {
         throw new DOMException('Blocked', 'NotAllowedError');
       };
     });
-    await button('● Record drums').click();
+    await button('Record drums').click();
     await page.waitForFunction(() =>
       document.querySelector('#message').textContent.includes('was denied'),
     );
@@ -115,7 +115,7 @@ try {
     await button('Set tempo').click();
     for (const track of ['Lead', 'Bass']) {
       await page.getByRole('tab', { name: track }).click();
-      await button('● Record ' + track.toLowerCase()).click();
+      await button('Record ' + track.toLowerCase()).click();
       await page
         .getByRole('heading', { name: 'Check your ' + track.toLowerCase() + ' take' })
         .waitFor({ timeout: 15000 });

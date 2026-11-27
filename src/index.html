@@ -10,90 +10,112 @@
     </style>
   </head>
   <body>
-    <main id="machine" class="face">
-      <header class="line">
-        <h1><i class="brand" aria-hidden="true"></i>Pocket Pattern</h1>
-        <span class="spec">2 bars &nbsp; / &nbsp; 4/4</span>
+    <main id="machine">
+      <header class="masthead">
+        <div class="page-width header-row">
+          <h1><i class="brand" aria-hidden="true"></i>Pocket Pattern</h1>
+          <dl class="session-spec">
+            <div>
+              <dt>Loop</dt>
+              <dd>2 bars</dd>
+            </div>
+            <div>
+              <dt>Meter</dt>
+              <dd>4/4</dd>
+            </div>
+          </dl>
+        </div>
       </header>
-      <section class="take" aria-labelledby="title">
-        <div class="line">
-          <div>
-            <small id="source-label">Drums</small>
-            <h2 id="title">Start at your own tempo</h2>
+      <div class="page-width instrument">
+        <section class="take" aria-labelledby="title">
+          <div class="display">
+            <div class="line">
+              <div>
+                <small id="source-label">Drums</small>
+                <h2 id="title">Start at your own tempo</h2>
+              </div>
+              <div class="meter">
+                <b id="rate">—</b
+                ><input
+                  hidden
+                  id="take-bpm"
+                  aria-label="Take tempo in BPM"
+                  title="Edit tempo"
+                  min="30"
+                  max="300"
+                  type="number"
+                /><small>BPM</small>
+              </div>
+            </div>
+            <div class="scope-frame">
+              <canvas id="scope" height="76" aria-label="Take waveform with beat markers"></canvas
+              ><i id="listen-head" hidden aria-hidden="true"></i>
+            </div>
           </div>
-          <div class="meter">
-            <b id="rate">—</b
-            ><input
-              hidden
-              id="take-bpm"
-              aria-label="Take tempo in BPM"
-              title="Edit tempo"
-              min="30"
-              max="300"
-              type="number"
-            /><small>BPM</small>
+          <p id="hint" role="status"></p>
+          <div id="tools" class="tools"></div>
+        </section>
+        <track-bank default-value="Drums">
+          <div class="banktop">
+            <track-list aria-label="Track">
+              <track-tab value="Drums"><button class="track">Drums</button></track-tab>
+              <track-tab value="Lead"><button class="track">Lead</button></track-tab>
+              <track-tab value="Bass"><button class="track">Bass</button></track-tab>
+            </track-list>
+            <div class="bars desktop-bars">
+              <button id="bar1">Bar 1</button><button id="bar2">Bar 2</button>
+            </div>
+            <div class="compact-bars">
+              <button class="key" id="earlier" aria-label="Previous two beats">
+                <span class="chevron back" aria-hidden="true"></span></button
+              ><span id="section"></span
+              ><button class="key" id="later" aria-label="Next two beats">
+                <span class="chevron forward" aria-hidden="true"></span>
+              </button>
+            </div>
+          </div>
+          <track-panel value="Drums"><div class="grid" id="Drums"></div></track-panel>
+          <track-panel value="Lead"><div class="grid melodic" id="Lead"></div></track-panel>
+          <track-panel value="Bass"><div class="grid melodic" id="Bass"></div></track-panel>
+        </track-bank>
+        <div class="transport">
+          <div class="cluster">
+            <button class="key play" id="play" data-symbol="play">Play loop</button>
+            <button class="key" id="undo">Undo</button>
+          </div>
+          <div class="cluster">
+            <span class="spec" id="snap">1/16 grid</span><span id="range"></span>
           </div>
         </div>
-        <div class="scope-frame">
-          <canvas id="scope" height="76" aria-label="Take waveform with beat markers"></canvas
-          ><i id="listen-head" hidden aria-hidden="true"></i>
-        </div>
-        <p id="hint" role="status"></p>
-        <div id="tools" class="tools"></div>
-      </section>
-      <track-bank default-value="Drums">
-        <div class="banktop">
-          <track-list aria-label="Track">
-            <track-tab value="Drums"
-              ><button class="track"><i aria-hidden="true">Ⅲ</i>Drums</button></track-tab
-            >
-            <track-tab value="Lead"
-              ><button class="track"><i aria-hidden="true">⊓</i>Lead</button></track-tab
-            >
-            <track-tab value="Bass"
-              ><button class="track"><i aria-hidden="true">∿</i>Bass</button></track-tab
-            >
-          </track-list>
-          <div class="bars desktop-bars">
-            <button id="bar1">Bar 1</button><button id="bar2">Bar 2</button>
+        <p id="edit-help" class="caption"></p>
+        <details id="settings">
+          <summary>
+            Session &amp; voice setup<span class="chevron disclosure" aria-hidden="true"></span>
+          </summary>
+          <div class="settings-content">
+            <div class="session-fields">
+              <div class="settings-row">
+                <label
+                  >Tempo
+                  <input id="manual" type="number" min="30" max="300" step="1" value="120" />
+                  BPM</label
+                ><button class="key" id="set-tempo">Set tempo</button
+                ><button class="key" id="clear">New pattern</button>
+              </div>
+            </div>
+            <section class="voice-fields">
+              <h3>Your drum sounds</h3>
+              <p class="caption">
+                Optional. Record a row of spaced hits for each sound. Your examples stay in this
+                browser.
+              </p>
+              <div id="training" class="cluster"></div>
+              <p class="caption" id="trained"></p>
+            </section>
           </div>
-          <div class="compact-bars">
-            <button class="key" id="earlier" aria-label="Previous two beats">‹</button
-            ><span id="section"></span
-            ><button class="key" id="later" aria-label="Next two beats">›</button>
-          </div>
-        </div>
-        <track-panel value="Drums"><div class="grid" id="Drums"></div></track-panel>
-        <track-panel value="Lead"><div class="grid melodic" id="Lead"></div></track-panel>
-        <track-panel value="Bass"><div class="grid melodic" id="Bass"></div></track-panel>
-      </track-bank>
-      <div class="transport">
-        <div class="cluster">
-          <button class="key play" id="play">▶ Play loop</button>
-          <button class="key" id="undo">Undo</button>
-        </div>
-        <div class="cluster">
-          <span class="spec" id="snap">1/16 grid</span><span id="range"></span>
-        </div>
+        </details>
+        <p class="notice" role="alert" id="message"></p>
       </div>
-      <p id="edit-help" class="caption"></p>
-      <details id="settings">
-        <summary>Session &amp; voice setup</summary>
-        <div class="settings-row">
-          <label
-            >Tempo
-            <input id="manual" type="number" min="30" max="300" step="1" value="120" /> BPM</label
-          ><button class="key" id="set-tempo">Set tempo</button
-          ><button class="key" id="clear">New pattern</button>
-        </div>
-        <h3>Your drum sounds</h3>
-        <p class="caption">
-          Optional. Record a row of spaced hits for each sound. Your examples stay in this browser.
-        </p>
-        <div id="training" class="cluster"></div>
-        <p class="caption" id="trained"></p>
-      </details>
-      <p class="notice" role="alert" id="message"></p>
     </main>
     <script>
       /* BUNDLE */
