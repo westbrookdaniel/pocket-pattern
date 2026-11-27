@@ -1,3 +1,4 @@
+import { checkGridInteraction } from './grid-interaction.js';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -96,6 +97,7 @@ try {
       await page.getByRole('tab', { name: 'Drums' }).getAttribute('aria-selected'),
       'true',
     );
+    await checkGridInteraction(page, button);
   });
 
   const rate = 44100,

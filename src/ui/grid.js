@@ -13,31 +13,64 @@ export class Grid {
     const host = this.host;
     host.addEventListener('pointerdown', (e) => {
       const b = e.target.closest('.pad');
-      if (!b || this.locked || e.button !== 0) return;
-      this.gesture = { id: e.pointerId, cell: b, resize: e.shiftKey };
+      if (!b || this.locked || this.gesture || e.button !== 0 || !e.isPrimary) return;
+      const bounds = b.getBoundingClientRect();
+      const onHandle =
+        b.classList.contains('tail') && e.clientX >= bounds.right - bounds.width * 0.35;
+      this.gesture = { id: e.pointerId, cell: b, resize: e.shiftKey || onHandle, target: b };
       host.setPointerCapture(e.pointerId);
+      this.focus = [...host.querySelectorAll('.pad')].indexOf(b);
       b.focus();
+      b.classList.add('pressed');
       e.preventDefault();
     });
-    host.addEventListener('pointerup', (e) => {
-      if (!this.gesture || e.pointerId !== this.gesture.id) return;
-      const from = this.gesture.cell,
-        target = document.elementFromPoint(e.clientX, e.clientY)?.closest('.pad');
-      const resize = this.gesture.resize;
-      this.gesture = null;
-      if (target && host.contains(target)) this.change(from, target, resize);
+    const destination = (e) => {
+      const cell = document.elementFromPoint(e.clientX, e.clientY)?.closest('.pad');
+      return cell && host.contains(cell) ? cell : null;
+    };
+    host.addEventListener('pointermove', (e) => {
+      const g = this.gesture;
+      if (!g || g.id !== e.pointerId) return;
+      const cell = destination(e);
+      if (g.target === cell) return;
+      g.target = cell;
+      this.clearPreview();
+      if (!cell || cell === g.cell) return;
+      const { note } = this.proposal(g.cell, cell, g.resize);
+      if (note)
+        for (const b of host.querySelectorAll('[data-pitch="' + note.pitch + '"]')) {
+          const step = Number(b.dataset.step);
+          if (step >= note.step && step < note.step + note.length) b.classList.add('landing');
+        }
     });
-    host.addEventListener('pointercancel', () => {
-      this.gesture = null;
+    host.addEventListener('pointerup', (e) => {
+      const g = this.gesture;
+      if (!g || g.id !== e.pointerId) return;
+      const cell = destination(e);
+      this.cancelDrag();
+      if (cell) this.change(g.cell, cell, g.resize && cell !== g.cell);
+    });
+    host.addEventListener('lostpointercapture', (e) => {
+      if (e.pointerId === this.gesture?.id) this.cancelDrag();
+    });
+    host.addEventListener('pointercancel', (e) => {
+      if (e.pointerId === this.gesture?.id) this.cancelDrag();
     });
     host.addEventListener('click', (e) => {
       const b = e.target.closest('.pad');
       if (b && e.detail === 0) this.change(b, b, false);
     });
     host.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && this.gesture) {
+        this.cancelDrag();
+        e.preventDefault();
+        return;
+      }
       if (!e.target.matches('.pad')) return;
       const pads = [...host.querySelectorAll('.pad')],
-        move = { ArrowRight: 1, ArrowLeft: -1, ArrowUp: -16, ArrowDown: 16 }[e.key];
+        move = { ArrowRight: 1, ArrowLeft: -1, ArrowUp: -this.columns, ArrowDown: this.columns }[
+          e.key
+        ];
       if (move) {
         e.preventDefault();
         const i = Math.max(0, Math.min(pads.length - 1, pads.indexOf(e.target) + move));
@@ -59,8 +92,18 @@ export class Grid {
         : pitches[Math.floor(pitches.length / 2)] - 6;
     this.low = Math.max(0, Math.min(115, low));
   }
-  change(from, to, resize) {
-    if (this.locked) return;
+  clearPreview() {
+    this.host.querySelectorAll('.landing').forEach((b) => b.classList.remove('landing'));
+  }
+  cancelDrag() {
+    const g = this.gesture;
+    if (!g) return;
+    this.gesture = null;
+    g.cell.classList.remove('pressed');
+    this.clearPreview();
+    if (this.host.hasPointerCapture(g.id)) this.host.releasePointerCapture(g.id);
+  }
+  proposal(from, to, resize) {
     const step = Number(from.dataset.step),
       pitch = Number(from.dataset.pitch);
     const dest = Number(to.dataset.step),
@@ -70,23 +113,30 @@ export class Grid {
     );
     const remaining = this.notes.filter((n) => n !== old);
     if (old && from === to && !resize) {
-      this.edit(remaining);
-      return;
+      return { remaining, note: null };
     }
     const extend = this.track !== 'Drums' && (resize || (!old && from !== to));
     const pos = extend
       ? (old?.step ?? Math.min(step, dest))
       : Math.max(0, dest - (old ? step - old.step : 0));
-    const length = extend ? Math.max(1, dest - pos + 1) : (old?.length ?? 1);
+    const end = old ? dest : Math.max(step, dest);
+    const length = extend ? Math.max(1, end - pos + 1) : (old?.length ?? 1);
     const note = {
       step: pos,
       length: Math.min(STEPS - pos, length),
       pitch: extend ? pitch : nextPitch,
       velocity: old?.velocity ?? 0.8,
     };
-    this.edit(putNote(remaining, this.track, note), note);
+    return { remaining, note };
   }
-  show(notes, bar, locked) {
+  change(from, to, resize) {
+    if (this.locked) return;
+    const { remaining, note } = this.proposal(from, to, resize);
+    this.edit(note ? putNote(remaining, this.track, note) : remaining, note);
+  }
+  show(notes, start, columns, locked) {
+    this.cancelDrag();
+    this.columns = columns;
     this.locked = locked;
     this.notes = notes;
     const pitches =
@@ -95,20 +145,21 @@ export class Grid {
         : Array.from({ length: 13 }, (_, i) => this.low + 12 - i);
     const fragment = document.createDocumentFragment();
     fragment.append(document.createElement('span'));
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < columns; i++) {
       const span = document.createElement('span');
       span.className = 'beat';
-      span.textContent = i % 4 ? '·' : String(1 + i / 4);
+      span.textContent = i % 4 ? '·' : String(1 + ((start + i) % 16) / 4);
       fragment.append(span);
     }
+    this.focus = Math.min(this.focus, pitches.length * columns - 1);
     let index = 0;
     for (const [r, pitch] of pitches.entries()) {
       const label = document.createElement('span');
       label.className = 'label';
       label.textContent = this.track === 'Drums' ? ['Kick', 'Snare', 'Hat'][r] : pitchName(pitch);
       fragment.append(label);
-      for (let i = 0; i < 16; i++) {
-        const step = bar * 16 + i,
+      for (let i = 0; i < columns; i++) {
+        const step = start + i,
           b = document.createElement('button');
         const match = notes.find(
           (n) => n.pitch === pitch && n.step <= step && step < n.step + n.length,
@@ -117,6 +168,7 @@ export class Grid {
           'pad',
           Math.floor(i / 4) % 2 ? 'alt' : '',
           match && match.step !== step ? 'hold' : '',
+          this.track !== 'Drums' && match && step === match.step + match.length - 1 ? 'tail' : '',
           this.track !== 'Drums' && names[pitch % 12].includes('♯') ? 'black' : '',
         ].join(' ');
         b.style.setProperty(
@@ -128,7 +180,11 @@ export class Grid {
         b.tabIndex = index++ === this.focus ? 0 : -1;
         b.setAttribute(
           'aria-label',
-          label.textContent + ', bar ' + (bar + 1) + ', step ' + (i + 1),
+          label.textContent +
+            ', bar ' +
+            (Math.floor(step / 16) + 1) +
+            ', step ' +
+            ((step % 16) + 1),
         );
         b.setAttribute('aria-pressed', !!match);
         b.setAttribute('aria-disabled', locked);

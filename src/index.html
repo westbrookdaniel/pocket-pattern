@@ -34,7 +34,10 @@
             /><small>BPM</small>
           </div>
         </div>
-        <canvas id="scope" height="76" aria-label="Take waveform with beat markers"></canvas>
+        <div class="scope-frame">
+          <canvas id="scope" height="76" aria-label="Take waveform with beat markers"></canvas
+          ><i id="listen-head" hidden aria-hidden="true"></i>
+        </div>
         <p id="hint" role="status"></p>
         <div id="tools" class="tools"></div>
       </section>
@@ -51,7 +54,14 @@
               ><button class="track"><i aria-hidden="true">∿</i>Bass</button></track-tab
             >
           </track-list>
-          <div class="bars"><button id="bar1">Bar 1</button><button id="bar2">Bar 2</button></div>
+          <div class="bars desktop-bars">
+            <button id="bar1">Bar 1</button><button id="bar2">Bar 2</button>
+          </div>
+          <div class="compact-bars">
+            <button class="key" id="earlier" aria-label="Previous two beats">‹</button
+            ><span id="section"></span
+            ><button class="key" id="later" aria-label="Next two beats">›</button>
+          </div>
         </div>
         <track-panel value="Drums"><div class="grid" id="Drums"></div></track-panel>
         <track-panel value="Lead"><div class="grid melodic" id="Lead"></div></track-panel>

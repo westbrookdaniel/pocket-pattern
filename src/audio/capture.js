@@ -70,6 +70,9 @@ export async function openCapture(ctx, onFailure) {
     };
     return {
       preview: () => levels,
+      get revision() {
+        return chunks.length;
+      },
       async finish() {
         let timer;
         try {

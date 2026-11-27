@@ -90,6 +90,7 @@ export class Transport {
     this.tick = 0;
     const ctx = this.ctx,
       start = ctx.currentTime + 0.04;
+    this.auditionStart = start;
     const buffer = ctx.createBuffer(1, raw.samples.length, raw.rate);
     buffer.copyToChannel(raw.samples, 0);
     this.source = ctx.createBufferSource();

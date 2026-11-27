@@ -25,9 +25,12 @@ let latest = {},
   timeout,
   generation = 0,
   guideStart = null;
-let bar = 0,
+const compact = matchMedia('(max-width:540px)');
+let firstStep = 0,
   marked = -1,
-  windowFocus = null;
+  frameRequest = null,
+  waveRevision = -1,
+  recordingStart = 0;
 const grids = Object.fromEntries(
   TRACKS.map((t) => [
     t,
@@ -42,7 +45,9 @@ const grids = Object.fromEntries(
 );
 for (const t of TRACKS) grids[t].fit(pattern.tracks[t]);
 
-function message(text = '') {
+function message(text = '', error = false) {
+  $('message').dataset.kind = error ? 'error' : 'info';
+  $('message').setAttribute('role', error ? 'alert' : 'status');
   $('message').textContent = text;
 }
 function commit(next) {
@@ -77,6 +82,7 @@ function fail(error) {
     denied
       ? 'Microphone access was denied. Allow it in the browser or try the example beat.'
       : (error?.message ?? String(error)),
+    true,
   );
 }
 function previewPattern() {
@@ -86,7 +92,13 @@ function previewPattern() {
 }
 function updateGrid() {
   const notes = previewPattern().tracks[track];
-  grids[track].show(notes, bar, mode !== 'idle');
+  const columns = compact.matches ? 8 : 16;
+  firstStep -= firstStep % columns;
+  const bar = Math.floor(firstStep / 16);
+  grids[track].show(notes, firstStep, columns, mode !== 'idle');
+  $('section').textContent = 'Bar ' + (bar + 1) + ' · ' + (firstStep % 16 === 0 ? '1–2' : '3–4');
+  $('earlier').disabled = firstStep === 0;
+  $('later').disabled = firstStep === 24;
   $('bar1').setAttribute('aria-pressed', bar === 0);
   $('bar2').setAttribute('aria-pressed', bar === 1);
   marked = -1;
@@ -127,16 +139,24 @@ function render() {
       ? 'Preview the grid with Play loop. Keep the take to edit its steps.'
       : track === 'Drums'
         ? 'Click a pad to toggle a hit. Drag a hit to move it.'
-        : 'Click a note to toggle it. Drag to draw or move. Shift-drag a note to change its length.';
+        : 'Drag to draw or move a note. Drag its right edge to change its length.';
   $('manual').value = pattern.bpm ?? 120;
   for (const el of document.querySelectorAll('#settings button,#settings input'))
     el.disabled = busy;
+  const counts = voice
+    .map((group, i) => ['Kick', 'Snare', 'Hat'][i] + ' ' + group.length)
+    .join(' · ');
   $('trained').textContent = voice.every((g) => g.length >= 3)
-    ? 'Using your voice profile.'
-    : 'Using the built-in drum model.';
+    ? 'Your profile is active. ' + counts
+    : voice.some((g) => g.length)
+      ? counts + '. Record all three sounds to activate your profile.'
+      : 'Using the built-in drum model.';
   $('source-label').setAttribute('aria-live', 'off');
   const view = pending ?? latest[track];
   drawWave($('scope'), view);
+  $('listen-head').hidden = playing !== 'raw';
+  $('machine').toggleAttribute('data-recording', mode === 'recording');
+  requestDisplay();
 }
 
 async function playback() {
@@ -182,7 +202,7 @@ function accept() {
   latest[track] = pending;
   pending = null;
   mode = 'idle';
-  bar = 0;
+  firstStep = 0;
   commit(next);
   grids[track].fit(next.tracks[track]);
   message();
@@ -204,7 +224,7 @@ function makePending(raw, offset) {
     guessed: !!analysis.tempo,
   };
   mode = 'review';
-  bar = 0;
+  firstStep = 0;
   grids[track].fit(previewPattern().tracks[track]);
   render();
 }
@@ -228,6 +248,8 @@ async function record(label = null) {
       return;
     }
     recorder = handle;
+    recordingStart = ctx.currentTime;
+    waveRevision = -1;
     mode = 'recording';
     render();
     let seconds = label !== null ? 18 : 22;
@@ -337,19 +359,28 @@ $('undo').onclick = () => {
   message();
   render();
 };
+compact.addEventListener('change', updateGrid);
+$('earlier').onclick = () => {
+  firstStep = Math.max(0, firstStep - 8);
+  updateGrid();
+};
+$('later').onclick = () => {
+  firstStep = Math.min(24, firstStep + 8);
+  updateGrid();
+};
 $('bar1').onclick = () => {
-  bar = 0;
+  firstStep = 0;
   updateGrid();
 };
 $('bar2').onclick = () => {
-  bar = 1;
+  firstStep = 16;
   updateGrid();
 };
 $('clear').onclick = () => {
   stop();
   commit(blankPattern());
   latest = {};
-  bar = 0;
+  firstStep = 0;
   message('New pattern. Undo restores the previous one.');
   render();
 };
@@ -372,6 +403,7 @@ const observer = new MutationObserver(() => {
     ?.closest('track-tab')
     ?.getAttribute('value');
   if (selected && selected !== track && mode === 'idle') {
+    if (playing === 'raw') stop();
     track = selected;
     message();
     render();
@@ -381,29 +413,60 @@ for (const tab of document.querySelectorAll('track-tab button'))
   observer.observe(tab, { attributes: true, attributeFilter: ['aria-selected'] });
 new ResizeObserver(() => drawWave($('scope'), pending ?? latest[track])).observe($('scope'));
 
+function requestDisplay() {
+  if (frameRequest !== null || document.hidden) return;
+  if (playing || mode === 'recording') frameRequest = requestAnimationFrame(animate);
+}
 function animate() {
-  const step = transport.position();
-  if (step >= 0 && step !== marked) {
-    if (Math.floor(step / 16) !== bar) {
-      bar = Math.floor(step / 16);
+  frameRequest = null;
+  const step = transport.position(),
+    grid = grids[track],
+    count = compact.matches ? 8 : 16;
+  if (step >= 0 && step !== marked && !grid.gesture) {
+    const start = step - (step % count);
+    if (start !== firstStep) {
+      firstStep = start;
       updateGrid();
     }
-    grids[track].mark(step);
+    grid.mark(step);
     marked = step;
   }
   if (mode === 'recording' && recorder) {
-    const peek = recorder.preview();
-    if (peek) drawWave($('scope'), { peaks: peek, duration: 1, offset: 0, bpm: 0 });
+    const now = transport.ctx.currentTime;
+    const elapsed = Math.max(0, Math.floor(now - recordingStart));
+    let status =
+      'Recording · ' + Math.floor(elapsed / 60) + ':' + String(elapsed % 60).padStart(2, '0');
+    if (guideStart !== null) {
+      if (now < guideStart)
+        status = 'Count in · ' + Math.min(2, Math.ceil(((guideStart - now) * pattern.bpm) / 60));
+      else if (step >= 0)
+        status =
+          'Bar ' + (1 + Math.floor(step / 16)) + ' · beat ' + (1 + Math.floor((step % 16) / 4));
+    }
+    const text = (training === null ? track : 'Voice setup') + ' / ' + status;
+    if ($('source-label').textContent !== text) $('source-label').textContent = text;
+    if (recorder.revision !== waveRevision) {
+      waveRevision = recorder.revision;
+      drawWave($('scope'), { peaks: recorder.preview(), duration: 1, offset: 0, bpm: 0 });
+    }
   }
-  windowFocus = requestAnimationFrame(animate);
+  if (playing === 'raw') {
+    const take = pending ?? latest[track];
+    if (take) {
+      const progress = Math.max(
+        0,
+        Math.min(1, (transport.ctx.currentTime - transport.auditionStart) / take.duration),
+      );
+      $('listen-head').style.transform = 'translateX(' + progress * 100 + '%)';
+    }
+  }
+  requestDisplay();
 }
+document.addEventListener('visibilitychange', requestDisplay);
 window.addEventListener('pagehide', () => {
-  cancelAnimationFrame(windowFocus);
+  cancelAnimationFrame(frameRequest);
+  frameRequest = null;
   cancel();
 });
-window.addEventListener('pageshow', () => {
-  cancelAnimationFrame(windowFocus);
-  animate();
-});
+window.addEventListener('pageshow', requestDisplay);
 render();
-animate();

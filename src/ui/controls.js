@@ -4,7 +4,7 @@ export function key(label, action, style = '') {
   b.type = 'button';
   b.className = 'key ' + style;
   b.textContent = label;
-  b.addEventListener('click', action);
+  b.onclick = action;
   return b;
 }
 export function takeControls(state, actions) {
@@ -14,8 +14,20 @@ export function takeControls(state, actions) {
   const title = $('title'),
     hint = $('hint'),
     box = $('tools');
-  box.replaceChildren();
-  const add = (label, action, style) => box.append(key(label, action, style));
+  // Preserve the button under the pointer when editing BPM triggers a blur.
+  // The same identity also keeps keyboard focus during repeated adjustments.
+  const ordered = [];
+  const add = (label, action, style = '', id = label) => {
+    let button = [...box.children].find((b) => b.dataset.control === id);
+    if (!button) button = key(label, action, style);
+    button.dataset.control = id;
+    button.textContent = label;
+    button.className = 'key ' + style;
+    button.onclick = action;
+    button.disabled = false;
+    ordered.push(button);
+    return button;
+  };
   $('source-label').textContent =
     training !== null ? 'Voice setup' : track + (first ? ' / first take' : ' / two-bar loop');
   $('rate').textContent = pending?.bpm ?? pattern.bpm ?? '—';
@@ -55,15 +67,20 @@ export function takeControls(state, actions) {
         ? 'Does the click land on your beat?'
         : 'Too few hits to infer a pulse. Set the BPM and listen.'
       : 'Hear the take against the pulse, then keep it to replace this track.';
-    add(playing === 'raw' ? '■ Stop take' : '▶ Hear pulse', actions.hear);
+    add(playing === 'raw' ? '■ Stop take' : '▶ Hear pulse', actions.hear, '', 'audition');
     if (first) {
-      add('½ tempo', () => actions.bpm(pending.bpm / 2));
-      add('2× tempo', () => actions.bpm(pending.bpm * 2));
+      add('½ tempo', () => actions.bpm(pending.bpm / 2)).disabled = pending.bpm < 60;
+      add('2× tempo', () => actions.bpm(pending.bpm * 2)).disabled = pending.bpm > 150;
     }
     add('Beat 1 ←', () => actions.nudge(-1));
     add('Beat 1 →', () => actions.nudge(1));
     add('Discard take', actions.cancel);
-    add(first ? 'Use ' + pending.bpm + ' BPM' : 'Keep take', actions.accept, 'primary accept');
+    add(
+      first ? 'Use ' + pending.bpm + ' BPM' : 'Keep take',
+      actions.accept,
+      'primary accept',
+      'accept',
+    );
   } else {
     title.textContent = first ? 'Start at your own tempo' : 'Tempo locked';
     hint.textContent = first
@@ -77,4 +94,10 @@ export function takeControls(state, actions) {
     if (first) add('Try example beat', actions.demo);
     if (latest) add(playing === 'raw' ? '■ Stop take' : '▶ Original take', actions.hear);
   }
+  const focused = box.contains(document.activeElement);
+  for (const old of [...box.children]) if (!ordered.includes(old)) old.remove();
+  ordered.forEach((button, index) => {
+    if (box.children[index] !== button) box.insertBefore(button, box.children[index] ?? null);
+  });
+  if (focused && !box.contains(document.activeElement)) ordered.find((b) => !b.disabled)?.focus();
 }

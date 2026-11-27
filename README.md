@@ -18,7 +18,7 @@ Open [localhost:4178](http://localhost:4178). The server binds to loopback. Use 
 - Choose a track and record your first two bars at a steady tempo. You can also try the included beat or click a pad to start at 120 BPM.
 - Finish the take and listen to the click against your original recording. Adjust BPM or move beat one by a sixteenth. Play loop auditions the quantized instruments. Keep the take to edit it.
 - On subsequent recordings, two clicks count you in. The other tracks play while you perform, and recording ends after two bars. Discarding the take preserves the existing track.
-- Click a pad to add or remove a hit. Drag a hit to move it. On a pitched track, drag across empty steps to draw a held note or Shift-drag an existing note to change its length. The octave buttons scroll the visible pitch range. Arrow keys navigate pads and Space toggles one.
+- Click a pad to add or remove a hit. Drag a hit to move it. On a pitched track, drag across empty steps to draw a held note in either direction. Drag the handle at its right edge or Shift-drag it to change its length. Release outside the grid or press Escape to cancel a drag. On narrow screens, the arrows page through two beats at a time. The octave buttons scroll the visible pitch range. Arrow keys navigate pads and Space toggles one.
 - For personal calibration, open **Session & voice setup**. Record separate runs of spaced kicks, snares and closed hats. All three classes need at least three recognized examples. Try 15–20 per class. Bass plays one octave below the sung input.
 - Accepted notes, tempo and calibration survive a refresh. Original takes and undo history last for the current visit. New pattern is undoable.
 
