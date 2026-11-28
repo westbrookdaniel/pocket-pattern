@@ -1,6 +1,17 @@
+import { chaseEditor } from './chases.js';
+import { chasePlayer } from './chase-playback.js';
 import { colors, shapes } from './project.js';
 import { node, button } from './arranger.js';
-const lanes = ['Scene 1', 'Scene 2', 'Scene 3', 'Scene 4', 'Camera', 'Color FX'];
+const lanes = [
+  'Scene 1',
+  'Scene 2',
+  'Scene 3',
+  'Scene 4',
+  'Camera',
+  'Color FX / DVE',
+  'Kaleidoscope',
+  'Video clip',
+];
 function activeCue(s, layer, bar) {
   return s.visuals
     .filter((c) => (c.layer ?? 0) === layer && c.bar <= bar)
@@ -25,7 +36,7 @@ export function visuals(host, s, bar, seek, change, state) {
     for (let b = 0; b < s.bars; b++) {
       const point = s.visuals.find((c) => (c.layer ?? 0) === i && c.bar === b);
       const cell = button(
-        point ? (i === 4 ? 'Orbit' : i === 5 ? 'Tint' : point.shape) : '·',
+        point ? (i === 4 ? 'Orbit' : i === 5 ? 'Tint' : i === 6 ? 'Mirror' : point.shape) : '·',
         () => {
           state.layer = i;
           seek(b);
@@ -71,11 +82,12 @@ export function visuals(host, s, bar, seek, change, state) {
     const l = node('label', '', label);
     l.append(input);
     form.append(l);
-    if (layer >= 4 && (input === kind || input === caption)) l.hidden = true;
+    if (layer >= 4 && layer !== 7 && (input === kind || input === caption)) l.hidden = true;
   }
   form.append(
     button('Set cue', () =>
       change('set video cue', (p) => {
+        p.bars = Math.max(p.bars, bar + 1);
         p.visuals = p.visuals.filter((c) => (c.layer ?? 0) !== layer || c.bar !== bar);
         p.visuals.push({
           layer,
@@ -114,6 +126,11 @@ export function visuals(host, s, bar, seek, change, state) {
       }),
     ),
   );
+  chaseEditor(form, s, layer, bar, state, change, () => seek(bar));
+  const resolve = chasePlayer(s);
+  const mirror = node('canvas');
+  mirror.width = preview.width;
+  mirror.height = preview.height;
   const lower = node('div', 'chase-lower');
   lower.append(form, preview);
   host.replaceChildren(header, scroll, lower);
@@ -127,112 +144,148 @@ export function visuals(host, s, bar, seek, change, state) {
       fx = activeCue(s, 5, position);
     const angle = cam ? Math.sin((position - cam.bar) * cam.speed) * 0.35 : 0;
     const scale = cam ? 1 + Math.sin(position * 0.4) * 0.15 : 1;
-    for (let i = 0; i < 4; i++) {
-      const c = activeCue(s, i, position);
-      if (!c) continue;
-      const t = (position - c.bar) * c.speed,
-        ink = colors[c.color];
-      ctx.save();
-      ctx.translate(w / 2, h / 2);
-      ctx.rotate(angle);
-      ctx.scale(scale, scale);
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = 1.5;
-      if (c.shape === 'Text') {
-        ctx.font = 'bold 38px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillStyle = ink;
-        ctx.fillText(c.caption || 'Music', 0, 12 + Math.sin(t * 2) * 16);
-      }
-      if (c.shape === 'Particles') {
-        ctx.fillStyle = ink;
-        for (let j = 1; j <= 110; j++) {
-          const z = (j * 0.037 + t * 0.16) % 1,
-            r = z * z * 240;
-          ctx.fillRect(
-            Math.cos(j * 2.399) * r * 1.6,
-            Math.sin(j * 2.399) * r,
-            1 + z * 3,
-            1 + z * 3,
+    for (const i of [0, 1, 2, 3, 7]) {
+      const cue = activeCue(s, i, position);
+      if (!cue) continue;
+      for (const c of resolve(cue, position)) {
+        const t = (position - c.bar) * c.speed,
+          ink = colors[c.color];
+        ctx.save();
+        ctx.translate(w / 2, h / 2);
+        if (c.pose) {
+          const distance = 1 / (1 - c.pose.z * 0.8);
+          ctx.translate(((c.pose.x * w) / 2) * distance, ((c.pose.y * h) / 2) * distance);
+          ctx.scale(
+            distance * Math.cos((c.pose.tiltY * Math.PI) / 180),
+            distance * Math.cos((c.pose.tiltX * Math.PI) / 180),
           );
+          ctx.rotate((c.pose.rotation * Math.PI) / 180);
+          ctx.scale(c.pose.scale, c.pose.scale);
         }
-      }
-      if (c.shape === 'Terrain') {
-        const sky = ctx.createLinearGradient(0, -h / 2, 0, h / 8);
-        sky.addColorStop(0, '#df4a09');
-        sky.addColorStop(0.72, '#ffae19');
-        sky.addColorStop(1, '#ba430c');
-        ctx.fillStyle = sky;
-        ctx.fillRect(-w, -h, w * 2, h * 2);
-        const line = (x, d) => {
-          const z = d + t * 0.9,
-            ridge =
-              Math.sin(x * 0.014 + z * 0.8) * 19 +
-              Math.cos(x * 0.026 - z * 0.62) * 11 +
-              Math.sin(x * 0.052 + z * 1.7) * 7 +
-              Math.sin(x * 0.11 + z * 2.7) * 2.5;
-          return -h * 0.13 + d * d * 0.45 - ridge * (0.33 + d * 0.06);
-        };
-        for (let d = 0; d < 28; d++)
-          for (let x = -w; x < w; x += 8) {
-            const y = line(x, d),
-              right = line(x + 8, d),
-              next = line(x, d + 1);
-            const lit = Math.round(
-              Math.max(0, Math.min(1, 0.6 + (right - y) * 0.028 + (next - y) * 0.009)) * 50,
+        ctx.rotate(angle);
+        ctx.scale(scale, scale);
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 1.5;
+        if (c.shape === 'Text') {
+          ctx.font = 'bold 38px monospace';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = ink;
+          ctx.fillText(c.caption || 'Music', 0, 12 + Math.sin(t * 2) * 16);
+        }
+        if (c.shape === 'Particles') {
+          ctx.fillStyle = ink;
+          for (let j = 1; j <= 110; j++) {
+            const z = (j * 0.037 + t * 0.16) % 1,
+              r = z * z * 240;
+            ctx.fillRect(
+              Math.cos(j * 2.399) * r * 1.6,
+              Math.sin(j * 2.399) * r,
+              1 + z * 3,
+              1 + z * 3,
             );
-            ctx.fillStyle = 'hsl(' + (16 + d * 0.12) + ' 98% ' + (8 + lit * 0.9) + '%)';
-            ctx.beginPath();
-            ctx.moveTo(x, y);
-            ctx.lineTo(x + 8.5, right);
-            ctx.lineTo(x + 8.5, line(x + 8, d + 1) + 1);
-            ctx.lineTo(x, next + 1);
-            ctx.closePath();
-            ctx.fill();
           }
+        }
+        if (c.shape === 'Terrain') {
+          const sky = ctx.createLinearGradient(0, -h / 2, 0, h / 8);
+          sky.addColorStop(0, '#df4a09');
+          sky.addColorStop(0.72, '#ffae19');
+          sky.addColorStop(1, '#ba430c');
+          ctx.fillStyle = sky;
+          ctx.fillRect(-w, -h, w * 2, h * 2);
+          const line = (x, d) => {
+            const z = d + t * 0.9,
+              ridge =
+                Math.sin(x * 0.014 + z * 0.8) * 19 +
+                Math.cos(x * 0.026 - z * 0.62) * 11 +
+                Math.sin(x * 0.052 + z * 1.7) * 7 +
+                Math.sin(x * 0.11 + z * 2.7) * 2.5;
+            return -h * 0.13 + d * d * 0.45 - ridge * (0.33 + d * 0.06);
+          };
+          for (let d = 0; d < 28; d++)
+            for (let x = -w; x < w; x += 8) {
+              const y = line(x, d),
+                right = line(x + 8, d),
+                next = line(x, d + 1);
+              const lit = Math.round(
+                Math.max(0, Math.min(1, 0.6 + (right - y) * 0.028 + (next - y) * 0.009)) * 50,
+              );
+              ctx.fillStyle = 'hsl(' + (16 + d * 0.12) + ' 98% ' + (8 + lit * 0.9) + '%)';
+              ctx.beginPath();
+              ctx.moveTo(x, y);
+              ctx.lineTo(x + 8.5, right);
+              ctx.lineTo(x + 8.5, line(x + 8, d + 1) + 1);
+              ctx.lineTo(x, next + 1);
+              ctx.closePath();
+              ctx.fill();
+            }
+          ctx.restore();
+          continue;
+        }
+        for (let i = 0; i < 24; i++) {
+          const p = (i / 24 + t * 0.12) % 1,
+            z = p * p * 310 + 4;
+          ctx.globalAlpha = 0.15 + 0.75 * p;
+          ctx.beginPath();
+          if (c.shape === 'Tunnel') {
+            const a = t * 0.32 + p * 0.75;
+            for (let k = 0; k <= 8; k++) {
+              const q = a + (k * Math.PI) / 4;
+              const x = z * Math.cos(q) * 1.65,
+                y = z * Math.sin(q);
+              k ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+            }
+          }
+          if (c.shape === 'Wireframe') {
+            const a = (i * Math.PI) / 12 + t;
+            ctx.ellipse(
+              Math.sin(a) * 36,
+              0,
+              Math.max(1, Math.abs(Math.cos(a)) * 146),
+              118,
+              Math.sin(t * 0.4) * 0.36,
+              0,
+              Math.PI * 2,
+            );
+          }
+          if (c.shape === 'Orbit') {
+            ctx.ellipse(
+              0,
+              0,
+              160,
+              Math.max(2, 26 + 16 * Math.sin(t + i)),
+              i * 0.13 + t * 0.2,
+              0,
+              Math.PI * 2,
+            );
+          }
+          ctx.stroke();
+        }
         ctx.restore();
-        continue;
       }
-      for (let i = 0; i < 24; i++) {
-        const p = (i / 24 + t * 0.12) % 1,
-          z = p * p * 310 + 4;
-        ctx.globalAlpha = 0.15 + 0.75 * p;
+    }
+    const kaleido = activeCue(s, 6, position);
+    if (kaleido) {
+      const source = mirror.getContext('2d');
+      source.drawImage(preview, 0, 0);
+      const angle = (position - kaleido.bar) * kaleido.speed * 0.2;
+      const radius = Math.hypot(w, h);
+      for (let sector = 0; sector < 8; sector++) {
+        ctx.save();
+        ctx.translate(w / 2, h / 2);
+        ctx.rotate(angle + (sector * Math.PI) / 4);
         ctx.beginPath();
-        if (c.shape === 'Tunnel') {
-          const a = t * 0.32 + p * 0.75;
-          for (let k = 0; k <= 8; k++) {
-            const q = a + (k * Math.PI) / 4;
-            const x = z * Math.cos(q) * 1.65,
-              y = z * Math.sin(q);
-            k ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
-          }
+        ctx.moveTo(0, 0);
+        ctx.lineTo(radius, 0);
+        ctx.lineTo(radius, radius);
+        ctx.closePath();
+        ctx.clip();
+        if (sector % 2) {
+          ctx.rotate(Math.PI / 4);
+          ctx.scale(1, -1);
         }
-        if (c.shape === 'Wireframe') {
-          const a = (i * Math.PI) / 12 + t;
-          ctx.ellipse(
-            Math.sin(a) * 36,
-            0,
-            Math.max(1, Math.abs(Math.cos(a)) * 146),
-            118,
-            Math.sin(t * 0.4) * 0.36,
-            0,
-            Math.PI * 2,
-          );
-        }
-        if (c.shape === 'Orbit') {
-          ctx.ellipse(
-            0,
-            0,
-            160,
-            Math.max(2, 26 + 16 * Math.sin(t + i)),
-            i * 0.13 + t * 0.2,
-            0,
-            Math.PI * 2,
-          );
-        }
-        ctx.stroke();
+        ctx.drawImage(mirror, -w / 2, -h / 2);
+        ctx.restore();
       }
-      ctx.restore();
     }
     if (fx) {
       ctx.fillStyle = colors[fx.color];

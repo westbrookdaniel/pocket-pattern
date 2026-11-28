@@ -1,36 +1,209 @@
-import { AUTOMATED_PARAMS, automationCurve, curveValue, normalizeMix } from './timeline.js';
+import { bendVoice } from '../audio/synth.js';
+import {
+  createMasterReverb,
+  impulseResponse,
+  LANE_REVERB_DURATION,
+  masterReverbTail,
+} from './master-reverb.js';
+import {
+  AUTOMATED_PARAMS,
+  automationCurve,
+  curveValue,
+  masterRanges,
+  normalizeMix,
+  scheduleMaster,
+} from './timeline.js';
 import { createVoices, sampleRelease } from './voices.js';
 
-const REVERB_DURATION = 1.35;
 const DELAY_FEEDBACK = 0.34;
 const delayTime = (bpm) => 45 / bpm;
 
-export function mixTail(bpm, mixes, timeline) {
-  const delayTail = mixes.some((mix) => mix?.delay > 0) ? delayTime(bpm) * 6 : 0;
-  const reverbTail = mixes.some((mix) => mix?.reverb > 0) ? REVERB_DURATION : 0;
+export function mixTail(bpm, mixes, timeline, master = []) {
+  const echo =
+    mixes.some((mix) => mix?.delay > 0) || timeline.events.some((note) => note.effect === 'echo');
+  const reverb =
+    mixes.some((mix) => mix?.reverb > 0) ||
+    timeline.events.some((note) => note.effect === 'reverb' || note.subdivision === 'reverb');
   let release = 0.2;
   for (const note of timeline.events) {
-    if (note.instrument === 'Sample' && note.adsr)
+    if (!note.modulator && note.instrument === 'Sample' && note.adsr)
       release = Math.max(
         release,
         note.time + note.duration + sampleRelease(note.adsr) - timeline.duration + 0.02,
       );
   }
-  return Math.max(delayTail, reverbTail) + release;
+  return (
+    Math.max(
+      echo ? delayTime(bpm) * 6 : 0,
+      reverb ? LANE_REVERB_DURATION : 0,
+      masterReverbTail(master),
+    ) + release
+  );
 }
 
-function impulseResponse(ctx) {
-  const length = Math.ceil(ctx.sampleRate * REVERB_DURATION);
-  const impulse = ctx.createBuffer(2, length, ctx.sampleRate);
-  let seed = 40961;
-  for (let channel = 0; channel < 2; channel++) {
-    const data = impulse.getChannelData(channel);
-    for (let i = 0; i < length; i++) {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      data[i] = (seed / 2147483648 - 1) * (1 - i / length) ** 3;
-    }
+export function mixHistory(bpm, score, timeline) {
+  const echo =
+    score.lanes.some((lane) => lane.mix?.delay) ||
+    timeline.events.some((note) => note.effect === 'echo');
+  return Math.max(2, echo ? delayTime(bpm) * 12 : 0, masterReverbTail(score.master, 0.00001) + 0.5);
+}
+
+function routeFor(note) {
+  if (note.subdivision === 'reverb') return note.effect === 'echo' ? 'echo reverb' : 'reverb';
+  if (note.effect === 'echo') return 'dry echo';
+  if (note.effect === 'reverb') return 'dry reverb';
+  return 'dry';
+}
+
+function amplitudeControl(ctx) {
+  const shaper = ctx.createWaveShaper();
+  // Contributions only attenuate. Clamp overlapping modulators to zero instead of inverting the carrier.
+  shaper.curve = Float32Array.from([-1, 0, 1], (sample) => Math.max(0, sample));
+  const bias = ctx.createConstantSource();
+  bias.offset.value = 1;
+  bias.connect(shaper);
+  bias.start();
+  const active = new Set();
+  return {
+    connect(param) {
+      param.value = 0;
+      shaper.connect(param);
+    },
+    note(note, at) {
+      const oscillator = ctx.createOscillator();
+      oscillator.frequency.value = 440 * 2 ** ((note.pitch - 69) / 12);
+      const floor = ctx.createConstantSource();
+      floor.offset.value = -1;
+      const depth = ctx.createGain();
+      const fade = Math.min(0.003, note.duration / 3);
+      const end = at + note.duration;
+      depth.gain.setValueAtTime(0, at);
+      depth.gain.linearRampToValueAtTime(note.velocity / 2, at + fade);
+      depth.gain.setValueAtTime(note.velocity / 2, end - fade);
+      depth.gain.linearRampToValueAtTime(0, end);
+      oscillator.connect(depth);
+      floor.connect(depth);
+      depth.connect(shaper);
+      const motion = bendVoice(ctx, [oscillator], at, note.duration, note);
+      function finish() {
+        oscillator.onended = null;
+        for (const node of [oscillator, floor, depth, motion?.oscillator, motion?.depth])
+          node?.disconnect();
+        active.delete(stop);
+      }
+      function stop() {
+        oscillator.stop();
+        floor.stop();
+        motion?.oscillator.stop();
+        finish();
+      }
+      active.add(stop);
+      oscillator.onended = finish;
+      oscillator.start(at);
+      floor.start(at);
+      oscillator.stop(end);
+      floor.stop(end);
+      motion?.oscillator.stop(end);
+    },
+    dispose() {
+      for (const stop of active) stop();
+      bias.stop();
+      bias.disconnect();
+      shaper.disconnect();
+    },
+  };
+}
+
+function strip(ctx, mix, modulation, output) {
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.value = mix.cutoff;
+  filter.Q.value = 0;
+  const stereo = ctx.createStereoPanner();
+  stereo.pan.value = mix.pan;
+  const fader = ctx.createGain();
+  fader.gain.value = mix.volume;
+  const enabled = ctx.createGain();
+  filter.connect(stereo).connect(fader);
+  const nodes = [filter, stereo, fader, enabled];
+  if (modulation) {
+    const amplitude = ctx.createGain();
+    modulation.connect(amplitude.gain);
+    fader.connect(amplitude).connect(enabled);
+    nodes.push(amplitude);
+  } else fader.connect(enabled);
+  enabled.connect(output);
+  return {
+    filter,
+    enabled,
+    nodes,
+    params: { volume: fader.gain, pan: stereo.pan, cutoff: filter.frequency },
+  };
+}
+
+function laneGraph(ctx, spec, outputs) {
+  const mix = normalizeMix(spec.mix);
+  const events = spec.events ?? [];
+  const modulation = events.some((note) => note.modulator) ? amplitudeControl(ctx) : null;
+  const routeKeys = new Set(['dry', ...events.filter((note) => !note.modulator).map(routeFor)]);
+  const needsEcho = [...routeKeys].some((key) => key.includes('echo'));
+  const needsReverb = [...routeKeys].some((key) => key.includes('reverb'));
+  const dry = strip(ctx, mix, modulation, outputs.dry);
+  const strips = [dry];
+  const nodes = [];
+  const delay = ctx.createGain();
+  delay.gain.value = mix.delay;
+  dry.enabled.connect(delay).connect(outputs.echo);
+  const reverb = ctx.createGain();
+  reverb.gain.value = mix.reverb;
+  dry.enabled.connect(reverb).connect(outputs.reverb);
+  nodes.push(delay, reverb);
+  const inputs = { dry: dry.filter };
+  for (const [needed, key, amount] of [
+    [needsEcho, 'echo', 0.82],
+    [needsReverb, 'reverb', 0.9],
+  ]) {
+    if (!needed) continue;
+    const send = ctx.createGain();
+    send.gain.value = amount;
+    send.connect(outputs[key]);
+    nodes.push(send);
+    const wet = strip(ctx, mix, modulation, send);
+    strips.push(wet);
+    inputs[key] = wet.filter;
   }
-  return impulse;
+  const voices = new Map();
+  for (const key of routeKeys) {
+    const parts = key.split(' ');
+    let destination = inputs[parts[0]];
+    if (parts.length > 1) {
+      destination = ctx.createGain();
+      for (const part of parts) destination.connect(inputs[part]);
+      nodes.push(destination);
+    }
+    voices.set(key, createVoices(ctx, destination));
+  }
+  return {
+    mix,
+    automation: spec.automation ?? [],
+    strips,
+    nodes,
+    voices,
+    modulation,
+    delay,
+    reverb,
+  };
+}
+
+function scheduleLane(param, points, from, until, map, toTime) {
+  param.setValueAtTime(curveValue(points, from), toTime(from));
+  const end = points.at(-1)[0];
+  if (end <= from) return;
+  const last = Math.min(end, until);
+  const breaks = new Set([last, ...points.map(([bar]) => bar), ...map.breaksBetween(from, last)]);
+  for (const bar of [...breaks].sort((a, b) => a - b))
+    if (bar > from && bar <= last)
+      param.linearRampToValueAtTime(curveValue(points, bar), toTime(bar));
 }
 
 export function createMixer(ctx, score, metering = false) {
@@ -71,48 +244,26 @@ export function createMixer(ctx, score, metering = false) {
   const spaceReturn = ctx.createGain();
   spaceReturn.gain.value = 0.55;
   space.connect(spaceReturn).connect(master);
+  const dry = ctx.createGain();
+  dry.connect(master);
 
-  const lanes = new Map();
-  for (const spec of score.lanes) {
-    const mix = normalizeMix(spec.mix);
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = mix.cutoff;
-    filter.Q.value = 0;
-    const stereo = ctx.createStereoPanner();
-    stereo.pan.value = mix.pan;
-    const fader = ctx.createGain();
-    fader.gain.value = mix.volume;
-    const enabled = ctx.createGain();
-    filter.connect(stereo).connect(fader).connect(enabled).connect(master);
-    const delay = ctx.createGain();
-    delay.gain.value = mix.delay;
-    enabled.connect(delay).connect(echo);
-    const reverb = ctx.createGain();
-    reverb.gain.value = mix.reverb;
-    enabled.connect(reverb).connect(space);
-    const params = { volume: fader.gain, pan: stereo.pan, cutoff: filter.frequency };
-    lanes.set(spec.id, {
-      mix,
-      automation: spec.automation ?? [],
-      params,
-      enabled: enabled.gain,
-      delay: delay.gain,
-      reverb: reverb.gain,
-      voices: createVoices(ctx, filter),
-      nodes: [filter, stereo, fader, enabled, delay, reverb],
-    });
-  }
+  const automation = score.master ?? [];
+  const volumeRanges = masterRanges(automation, 'volume');
+  const masterReverb = createMasterReverb(ctx, automation, dry, master);
+  const lanes = new Map(
+    score.lanes.map((spec) => [spec.id, laneGraph(ctx, spec, { dry, echo, reverb: space })]),
+  );
 
   function updateEnabled(time) {
     const solo = [...lanes.values()].some((lane) => lane.mix.solo);
     for (const lane of lanes.values()) {
       const enabled = Number(!lane.mix.mute && (!solo || lane.mix.solo));
-      if (time === undefined) lane.enabled.value = enabled;
-      else lane.enabled.setTargetAtTime(enabled, time, 0.008);
+      for (const strip of lane.strips) {
+        if (time === undefined) strip.enabled.gain.value = enabled;
+        else strip.enabled.gain.setTargetAtTime(enabled, time, 0.008);
+      }
     }
   }
-
   updateEnabled();
 
   return {
@@ -125,26 +276,21 @@ export function createMixer(ctx, score, metering = false) {
       });
     },
     note(note, time, sample) {
-      lanes.get(note.laneId).voices.note(note, time, sample);
+      const lane = lanes.get(note.laneId);
+      if (note.modulator) lane.modulation.note(note, time);
+      else lane.voices.get(routeFor(note)).note(note, time, sample);
     },
-    automate(atBar, time, map, lanesToAutomate = lanes.values()) {
-      for (const lane of lanesToAutomate) {
+    automate(atBar, time, map, subset, until = score.bars, origin = map.secondsAt(atBar)) {
+      const toTime = (bar) => Math.max(time, time + map.secondsAt(bar) - origin);
+      if (!subset) {
+        scheduleMaster(master.gain, volumeRanges, 1, 0.85, atBar, until, map, toTime);
+        masterReverb?.automate(atBar, until, map, toTime);
+      }
+      for (const lane of subset ?? lanes.values()) {
         for (const key of AUTOMATED_PARAMS) {
           const points = automationCurve(lane.automation, key, lane.mix[key], score.bars);
-          const param = lane.params[key];
-          param.setValueAtTime(curveValue(points, atBar), time);
-          const boundaries = new Set([
-            ...points.map(([bar]) => bar),
-            ...(score.master ?? []).map((p) => p.bar),
-          ]);
-          for (const bar of [...boundaries].sort((a, b) => a - b)) {
-            const value = curveValue(points, bar);
-            if (bar > atBar)
-              param.linearRampToValueAtTime(
-                value,
-                time + map.secondsAt(bar) - map.secondsAt(atBar),
-              );
-          }
+          for (const strip of lane.strips)
+            scheduleLane(strip.params[key], points, atBar, until, map, toTime);
         }
       }
     },
@@ -152,20 +298,25 @@ export function createMixer(ctx, score, metering = false) {
       const lane = lanes.get(id);
       if (!lane) return;
       lane.mix = normalizeMix({ ...lane.mix, ...mix });
-      lane.delay.setTargetAtTime(lane.mix.delay, time, 0.008);
-      lane.reverb.setTargetAtTime(lane.mix.reverb, time, 0.008);
+      lane.delay.gain.setTargetAtTime(lane.mix.delay, time, 0.008);
+      lane.reverb.gain.setTargetAtTime(lane.mix.reverb, time, 0.008);
       updateEnabled(time);
-      for (const param of Object.values(lane.params)) param.cancelScheduledValues(time);
+      for (const strip of lane.strips)
+        for (const param of Object.values(strip.params)) param.cancelScheduledValues(time);
       return lane;
     },
     dispose() {
       splitter?.disconnect();
       for (const meter of meters) meter.disconnect();
       for (const lane of lanes.values()) {
-        lane.voices.dispose();
+        for (const voices of lane.voices.values()) voices.dispose();
+        lane.modulation?.dispose();
+        for (const strip of lane.strips) for (const node of strip.nodes) node.disconnect();
         for (const node of lane.nodes) node.disconnect();
       }
+      masterReverb?.dispose();
       for (const node of [
+        dry,
         master,
         compressor,
         echo,
@@ -182,6 +333,7 @@ export function createMixer(ctx, score, metering = false) {
         score.bpm,
         [...lanes.values()].map((lane) => lane.mix),
         timeline,
+        automation,
       );
     },
   };

@@ -1,9 +1,11 @@
 import { consolePlayer } from '../console/index.js';
-import { replaceRange } from '../sequencer/bars.js';
+import { preparePunch } from './punch.js';
 import { sourcePlayer } from './source-player.js';
+import { mountExchange } from './exchange.js';
+import { defaultJamMix } from './jam-settings.js';
 import { writePerformance } from './performance.js';
 import { cloneRegion, splitRegion, joinNext } from './regions.js';
-import { projectFile, readProject } from './project-file.js';
+import { projectFile, readProject, referencedSampleIds } from './project-file.js';
 import { areaControls } from './area.js';
 import { conductor } from '../sequencer/conductor.js';
 import shell from './shell.html' with { type: 'text' };
@@ -25,7 +27,7 @@ import { mixer } from './mixer.js';
 import { visuals } from './visuals.js';
 import { jam } from './jam.js';
 import { mountSamples, listSamples, loadSample } from '../samples/index.js';
-import { playSong, renderWav } from '../studio-audio/index.js';
+import { playSong, renderWav, renderBar } from '../studio-audio/index.js';
 
 const $ = (id) => document.getElementById(id);
 const views = ['Song', 'Riff', 'Samples', 'Mixer', 'Video', 'Jam', 'Voice'];
@@ -46,8 +48,10 @@ function editorStorage() {
 }
 export function startStudio(voice) {
   document.body.insertAdjacentHTML('afterbegin', shell);
+  let consoleView, previewId;
   const alert = (text) => {
     $('studio-status').textContent = text;
+    if (text) consoleView?.notify(text);
   };
   const state = session(editorStorage(), alert);
   let page = 'Song',
@@ -62,7 +66,6 @@ export function startStudio(voice) {
     loop = false,
     preview = null,
     pendingPreview = 0;
-  let consoleView, previewId;
   let exporting = false;
   const videoState = { layer: 0 };
   const view = { low: 60, instrument: 'Lead', riffBar: 0, note: null, redraw: render, warn: alert };
@@ -134,6 +137,7 @@ export function startStudio(voice) {
     $('song-time').textContent =
       String(Math.floor(secs / 60)).padStart(2, '0') + ':' + String(secs % 60).padStart(2, '0');
     if (page === 'Video') drawVideo?.(pos);
+    if (player && document.body.classList.contains('console-editor')) consoleView?.sync();
     if (page === 'Song' && !document.body.classList.contains('ps-mode'))
       for (const b of $('timeline').querySelectorAll('.ruler'))
         b.classList.toggle('cursor', Number(b.textContent) === bar + 1);
@@ -150,7 +154,7 @@ export function startStudio(voice) {
     const assets = new Map((await listSamples()).map((a) => [a.id, a]));
     for (const l of compiled.lanes)
       for (const n of l.events)
-        if (n.instrument === 'Sample') {
+        if (!n.modulator && n.instrument === 'Sample') {
           const a = assets.get(n.sampleId);
           if (!a)
             throw Error(
@@ -162,7 +166,9 @@ export function startStudio(voice) {
         }
     return compiled;
   }
-  async function start() {
+  let queue = [];
+  async function start(sequence = false) {
+    if (!sequence) queue = [];
     if (page === 'Voice' && voice.busy())
       return alert('Finish or cancel the microphone take first.');
     stop();
@@ -176,13 +182,14 @@ export function startStudio(voice) {
         loadSample,
         metering: true,
         startBar: selection.bar,
-        loop,
+        loop: sequence ? false : loop,
         onEnd: () => {
           if (id !== generation) return;
           player = null;
           cancelAnimationFrame(raf);
           $('song-play').textContent = '▶ Play song';
           position(selection.bar);
+          if (sequence && queue.length) playNext();
         },
       });
       if (id !== generation) {
@@ -195,6 +202,17 @@ export function startStudio(voice) {
     } catch (e) {
       if (id === generation) fail(e);
     }
+  }
+  function playNext() {
+    while (queue.length) {
+      const id = queue.shift();
+      if (!state.songs.some((song) => song.id === id)) continue;
+      changeActive(() => state.activate(id));
+      selection.bar = 0;
+      start(true);
+      return;
+    }
+    stop();
   }
   function change(label, edit, live = false) {
     try {
@@ -216,10 +234,14 @@ export function startStudio(voice) {
       alert('Finish or cancel the microphone take before leaving Voice.');
       return;
     }
-    if (page === 'Jam' && next !== 'Jam') jamPage.stop();
+    if (page === 'Jam' && next !== 'Jam') {
+      if (jamPage.isRecording() && !keepingJam)
+        return alert('Keep or discard the Jam recording first.');
+      jamPage.stop();
+    }
     if (page === 'Samples' && next !== 'Samples') {
       samplePanel?.stop();
-      sourceDeck.stop();
+      sourceDeck.cancel();
     }
     if (next === 'Voice' || next === 'Jam') stop();
     if (page === 'Voice' && next !== 'Voice') voice.stop();
@@ -271,6 +293,7 @@ export function startStudio(voice) {
     if (clip) selectRiff(clip.riff, false);
     render();
   }
+  let keepingJam = false;
   const jamPage = jam($('jam-view'), {
     song: () => state.song,
     score,
@@ -282,9 +305,35 @@ export function startStudio(voice) {
         s.jam ??= Array.from({ length: 4 }, () => Array(4).fill(null));
         s.jam[bank][pad] = riff;
       }),
-    commitJam: (hits) => {
-      if (!change('record jam', (s) => writePerformance(s, hits))) return false;
-      nav('Song');
+    changeMix: (bank, values) =>
+      change(
+        'jam player mix',
+        (s) => {
+          s.jamMix ??= defaultJamMix();
+          Object.assign(s.jamMix[bank], values);
+        },
+        true,
+      ),
+    commitJam: (hits, asNew) => {
+      if (asNew) {
+        const next = structuredClone(state.song);
+        next.id = crypto.randomUUID();
+        next.name = next.name.slice(0, 85) + ' performance';
+        next.lanes = [];
+        next.visuals = [];
+        next.master = [];
+        next.bars = 1;
+        delete next.memorySlot;
+        writePerformance(next, hits);
+        state.replace('keep new performance', next);
+        reset();
+      } else if (!change('record jam', (s) => writePerformance(s, hits))) return false;
+      keepingJam = true;
+      try {
+        nav('Song');
+      } finally {
+        keepingJam = false;
+      }
       return true;
     },
   });
@@ -296,7 +345,7 @@ export function startStudio(voice) {
     const s = state.song,
       l = s.lanes.find((l) => l.id === selection.laneId) ?? s.lanes[0];
     selection.laneId = l.id;
-    selection.bar = Math.min(selection.bar, s.bars - 1);
+    selection.bar = Math.min(selection.bar, page === 'Video' ? MAX_SONG_BARS - 1 : s.bars - 1);
     const c = l.clips.find((c) => c.id === selection.clipId);
     if (!s.riffs.some((r) => r.id === selection.riffId)) selectRiff(s.riffs[0]?.id, false);
     const switcher = $('project-switch');
@@ -332,6 +381,7 @@ export function startStudio(voice) {
       for (const id of [
         'clip-transpose',
         'clip-gain',
+        'clip-gain-end',
         'repeat-clip',
         'remove-clip',
         'region-action',
@@ -339,6 +389,7 @@ export function startStudio(voice) {
         $(id).disabled = !c;
       $('clip-transpose').value = c?.transpose ?? 0;
       $('clip-gain').value = Math.round((c?.gain ?? 1) * 100);
+      $('clip-gain-end').value = Math.round((c?.gainEnd ?? c?.gain ?? 1) * 100);
       $('edit-riff').disabled = !r;
     } else if (page === 'Riff') {
       riffEditor($('riff-view'), s, view, {
@@ -347,59 +398,9 @@ export function startStudio(voice) {
         newRiff: addRiff,
         samples: sampleList,
         audition,
-        punch(r, instrument, bar) {
-          const riffChannel = view.channel ?? 0,
-            belongs = (n) => n.instrument === instrument && (n.channel ?? 0) === riffChannel;
-          const songId = s.id,
-            sessionBpm = s.bpm,
-            channel = ['Drums', 'Bass'].includes(instrument) ? instrument : 'Lead';
-          const backing = { bars: r.bars, bpm: s.bpm, tracks: { Drums: [], Lead: [], Bass: [] } };
-          for (const n of r.notes)
-            if (!belongs(n) && n.instrument !== 'Sample') {
-              const group =
-                n.instrument === 'Drums' ? 'Drums' : n.instrument === 'Bass' ? 'Bass' : 'Lead';
-              backing.tracks[group].push(n);
-            }
-          nav('Voice');
-          voice.punch({
-            name: r.name + ' · Bar ' + (bar + 1),
-            bpm: sessionBpm,
-            bars: r.bars,
-            instrument: channel,
-            bar,
-            backing,
-            onKeep: (notes) => {
-              if (
-                state.song.id !== songId ||
-                !state.song.riffs.some((q) => q.id === r.id && q.bars > bar)
-              ) {
-                voice.message('Take saved as a voice pattern. The original riff has changed.');
-                return;
-              }
-              if (
-                change('record riff bar', (s) => {
-                  const target = s.riffs.find((q) => q.id === r.id),
-                    others = target.notes.filter((n) => !belongs(n));
-                  target.notes = [
-                    ...others,
-                    ...replaceRange(
-                      target.notes.filter(belongs),
-                      bar * 16,
-                      16,
-                      notes.map((n) => ({ ...n, instrument, channel: riffChannel })),
-                    ),
-                  ];
-                })
-              ) {
-                editRiff(r.id);
-                view.instrument = instrument;
-                view.channel = riffChannel;
-                view.riffBar = bar;
-                render();
-              }
-            },
-          });
-        },
+        punch: (r, instrument, bar, occurrence) =>
+          punch(r, instrument, bar, occurrence).catch(fail),
+        occurrence: c?.riff === selection.riffId ? { lane: l.id, id: c.id } : null,
       });
     } else if (page === 'Mixer') {
       mixer(
@@ -418,6 +419,39 @@ export function startStudio(voice) {
     }
     position(player ? player.position() : selection.bar);
     consoleView?.sync();
+  }
+  async function punch(r, instrument, bar, occurrence) {
+    const s = state.song,
+      channel = view.channel ?? 0;
+    const plan = preparePunch(s, r, bar, instrument, channel, occurrence);
+    const prepareAudio = async () =>
+      renderBar(await score(plan.backing), plan.songBar, { loadSample });
+    nav('Voice');
+    voice.punch({
+      name: r.name + ' · Bar ' + (bar + 1),
+      bpm: plan.bpm,
+      bars: r.bars,
+      instrument: ['Drums', 'Bass'].includes(instrument) ? instrument : 'Lead',
+      bar,
+      prepareAudio,
+      stepAt: plan.stepAt,
+      onKeep: (notes) => {
+        if (state.song.id !== s.id)
+          return voice.message('The song changed. Your take is saved as a voice pattern.');
+        let id;
+        if (
+          change('record riff bar', (song) => {
+            id = plan.apply(song, notes);
+          })
+        ) {
+          editRiff(id);
+          view.instrument = instrument;
+          view.channel = channel;
+          view.riffBar = bar;
+          render();
+        } else voice.message($('studio-status').textContent);
+      },
+    });
   }
   async function audition(note) {
     const id = ++pendingPreview;
@@ -450,6 +484,10 @@ export function startStudio(voice) {
   const currentClip = (s) =>
     s.lanes.find((x) => x.id === selection.laneId)?.clips.find((x) => x.id === selection.clipId);
   function fileActionAllowed() {
+    if (page === 'Jam' && jamPage.isRecording()) {
+      alert('Keep or discard the Jam recording first.');
+      return false;
+    }
     if (page === 'Voice' && voice.busy()) {
       alert('Finish or cancel your microphone take first.');
       return false;
@@ -498,6 +536,7 @@ export function startStudio(voice) {
         );
         copy.transpose = c.transpose;
         copy.gain = c.gain;
+        if (c.gainEnd !== undefined) copy.gainEnd = c.gainEnd;
       })
     )
       select(selection.laneId, copy.id, copy.bar);
@@ -521,6 +560,8 @@ export function startStudio(voice) {
     const v = $('clip-gain').valueAsNumber / 100;
     change('region gain', (s) => (currentClip(s).gain = v));
   };
+  $('clip-gain-end').onchange = () =>
+    change('region fade', (s) => (currentClip(s).gainEnd = $('clip-gain-end').valueAsNumber / 100));
   for (const operation of ['undo', 'redo'])
     $('project-' + operation).onclick = () => {
       stop();
@@ -602,24 +643,48 @@ export function startStudio(voice) {
       fail(e);
     }
   };
-  $('bounce').onclick = async () => {
+  async function exportWav(stream = false) {
     if (exporting) return;
     exporting = true;
     const b = $('bounce');
     b.disabled = true;
     b.textContent = 'Rendering…';
     try {
-      const name = state.song.name;
-      download(await renderWav(await score(), { loadSample }), name + '.wav');
+      const snapshot = state.song,
+        name = snapshot.name;
+      const handle =
+        stream && typeof showSaveFilePicker === 'function'
+          ? await showSaveFilePicker({
+              suggestedName: name + '.wav',
+              types: [{ description: 'Stereo PCM', accept: { 'audio/wav': ['.wav'] } }],
+            })
+          : null;
+      const compiled = await score(snapshot),
+        writable = await handle?.createWritable();
+      let percent = -1;
+      const blob = await renderWav(compiled, {
+        loadSample,
+        writable,
+        onProgress: (f) => {
+          const next = Math.floor(f * 100);
+          if (next !== percent) {
+            percent = next;
+            b.textContent = 'Rendering ' + next + '%';
+            alert(b.textContent);
+          }
+        },
+      });
+      if (blob) download(blob, name + '.wav');
       alert('Stereo WAV exported.');
     } catch (e) {
-      fail(e);
+      if (e.name !== 'AbortError') fail(e);
     } finally {
       exporting = false;
       b.disabled = false;
       b.textContent = 'Export WAV';
     }
-  };
+  }
+  $('bounce').onclick = () => exportWav();
   $('send-voice').onclick = () => {
     try {
       const { pattern, name } = voice.current();
@@ -642,7 +707,7 @@ export function startStudio(voice) {
   for (const v of views) document.querySelector('.modes').append(button(v, () => nav(v)));
   document.addEventListener('visibilitychange', () => {
     if (page === 'Jam') {
-      if (document.hidden) jamPage.stop();
+      if (document.hidden) jamPage.pause();
       else jamPage.render();
     }
   });
@@ -659,11 +724,56 @@ export function startStudio(voice) {
     report: alert,
   });
   reset();
-  samplePanel = mountSamples($('samples-view'), { onChange: () => refreshSamples().catch(fail) });
-  const sourceDeck = sourcePlayer($('samples-view'), async (id) => {
-    await samplePanel.refresh(id);
-    await refreshSamples();
+  const ownerId = () => state.song.id;
+  const ownSample = (id, owner) => {
+    if (owner !== state.song.id)
+      throw Error('Song changed during import. The sample is in the local palette.');
+    if (
+      !change(
+        'keep sample in project',
+        (s) => (s.sampleIds = [...new Set([...(s.sampleIds ?? []), id])]),
+      )
+    )
+      throw Error('Sample could not be added to this project.');
+  };
+  samplePanel = mountSamples($('samples-view'), {
+    ownerId,
+    ownedIds: () => state.song.sampleIds ?? [],
+    onCreate: ownSample,
+    onRemove: (ids, owner) =>
+      owner === state.song.id &&
+      change(
+        'remove palette samples',
+        (s) => (s.sampleIds = (s.sampleIds ?? []).filter((id) => !ids.includes(id))),
+      ),
+    protectedIds: () =>
+      new Set(
+        state
+          .songVersions()
+          .flatMap((s) => [
+            ...referencedSampleIds(s.riffs),
+            ...(s.id === state.song.id ? [] : (s.sampleIds ?? [])),
+          ]),
+      ),
+    onChange: () => refreshSamples().catch(fail),
   });
+  const sourceDeck = sourcePlayer(
+    $('samples-view'),
+    async (id, owner) => {
+      ownSample(id, owner);
+      await samplePanel.refresh(id);
+      await refreshSamples();
+    },
+    { ownerId },
+  );
+  const exchange = mountExchange(document.body, {
+    song: () => state.song,
+    change,
+    download,
+    report: alert,
+    onImport: refreshSamples,
+  });
+  $('exchange-components').onclick = () => exchange.show();
   let previous;
   try {
     previous = sessionStorage.getItem('pocket-studio.view');
@@ -675,19 +785,19 @@ export function startStudio(voice) {
     preview = null;
     previewId = null;
   }
-  async function previewRiff(id) {
+  async function previewRiff(id, discRiff = null) {
     const same = id === previewId;
     stopPreview();
     if (same) return;
     const song = state.song,
-      r = song.riffs.find((r) => r.id === id);
+      r = discRiff ?? song.riffs.find((r) => r.id === id);
     if (!r) return;
     stop();
     previewId = id;
     const token = pendingPreview;
     try {
       const ctx = await audio(),
-        compiled = await score(riffSong(song, r));
+        compiled = await score(riffSong(discRiff ? { ...song, riffs: [r] } : song, r));
       if (token !== pendingPreview) return;
       const next = await playSong(ctx, compiled, {
         loadSample,
@@ -718,6 +828,24 @@ export function startStudio(voice) {
     sample: samplePanel,
     cd: sourceDeck,
     samples: () => sampleList,
+    page: () => page,
+    playQueue: (ids) => {
+      queue = [...ids];
+      playNext();
+    },
+    exchange: exchange.show,
+    exportToDisk: () => exportWav(true),
+    loopRiff: async (id) => {
+      const s = state.song,
+        r = s.riffs.find((r) => r.id === id),
+        clock = await audio();
+      return {
+        player: await playSong(clock, await score(riffSong(s, r)), { loadSample, loop: true }),
+        clock,
+        bpm: s.bpm,
+      };
+    },
+    monitorNote: audition,
     canLeave: fileActionAllowed,
     status: () => $('studio-status').textContent,
     position: () => player?.position() ?? null,
@@ -737,22 +865,32 @@ export function startStudio(voice) {
       });
       jamPage.render();
     },
-    jamRecord: () => jamPage.record(),
+    jamRecord: (asNew) => jamPage.record(asNew),
+    selectVideo: (bar, layer) => {
+      selection.bar = bar;
+      videoState.layer = layer;
+    },
     videoFrame: (pos) => drawVideo?.(pos),
     generateVideo: () =>
       [...$('video-view').querySelectorAll('button')]
         .find((b) => b.textContent === 'Generate video')
         ?.click(),
-    punch: (id, bar, instrument, channel) => {
+    punch: (id, bar, instrument, channel, occurrence) => {
       selectRiff(id, false);
-      view.riffBar = bar;
-      view.instrument = instrument;
       view.channel = channel ?? 0;
-      render();
-      [...$('riff-view').querySelectorAll('button')]
-        .find((b) => b.textContent === 'Re-record this bar')
-        ?.click();
+      return punch(
+        state.song.riffs.find((r) => r.id === id),
+        instrument,
+        bar,
+        occurrence,
+      ).catch(fail);
     },
+  });
+  window.addEventListener('beforeunload', (e) => {
+    if (state.saving() || jamPage.isRecording()) {
+      e.preventDefault();
+      e.returnValue = '';
+    }
   });
   refreshSamples().catch(fail);
 }

@@ -18,6 +18,7 @@ import {
   recoverEntry,
   loadLibrary,
   saveLibrary,
+  voiceLibraryUnsaved,
   remember,
 } from './sequencer/library.js';
 import { showLibrary } from './ui/library.js';
@@ -67,8 +68,7 @@ function message(text = '', error = false) {
   $('message').textContent = text;
 }
 function persist() {
-  if (!saveLibrary(library))
-    message('Browser storage is unavailable. Edits will last for this visit.');
+  saveLibrary(library, (text) => message(text, true));
 }
 function commit(next, label = 'editing ' + track.toLowerCase()) {
   remember(entry, next, label);
@@ -135,7 +135,19 @@ function fail(error) {
 }
 function takeNotes() {
   const { first, count } = pending.range;
-  return quantize(pending.events, track, pending.bpm, pending.offset, count).map((n) => ({
+  let events = pending.events,
+    offset = pending.offset;
+  if (pending.range.stepAt) {
+    const stepAt = pending.range.stepAt,
+      tick = 15 / pending.bpm;
+    events = events.map((e) => {
+      const start = stepAt(e.time - offset) * tick,
+        end = stepAt(e.time + e.duration - offset) * tick;
+      return { ...e, time: start, duration: end - start };
+    });
+    offset = 0;
+  }
+  return quantize(events, track, pending.bpm, offset, count).map((n) => ({
     ...n,
     step: first + n.step,
   }));
@@ -335,7 +347,7 @@ async function record(label = null, singleBar = false, punch = null) {
   message();
   stop();
   captureRange = singleBar ? { first: barStart(), count: BAR_STEPS } : fullRange();
-  if (punch) captureRange.onKeep = punch.onKeep;
+  if (punch) Object.assign(captureRange, { onKeep: punch.onKeep, stepAt: punch.stepAt });
   training = label;
   mode = 'opening';
   guideStart = null;
@@ -343,6 +355,8 @@ async function record(label = null, singleBar = false, punch = null) {
   const id = ++generation;
   try {
     const ctx = await transport.ready();
+    if (id !== generation) return;
+    const buffer = await punch?.prepareAudio?.();
     if (id !== generation) return;
     const handle = await openCapture(ctx, (reason) => {
       if (id === generation) fail(Error(reason));
@@ -360,14 +374,17 @@ async function record(label = null, singleBar = false, punch = null) {
     if (pattern.bpm && label === null) {
       const beat = 60 / pattern.bpm;
       guideStart = ctx.currentTime + 2 * beat + 0.12;
-      transport.play(() => punch?.backing ?? pattern, {
+      const guide = buffer ? { ...pattern, tracks: {} } : pattern;
+      transport.play(() => guide, {
+        buffer,
         ...captureRange,
         start: guideStart,
         exclude: track,
         once: true,
         countIn: true,
       });
-      seconds = guideStart - ctx.currentTime + (captureRange.count / 4) * beat + 0.12;
+      seconds =
+        guideStart - ctx.currentTime + (buffer?.duration ?? (captureRange.count / 4) * beat) + 0.12;
     }
     timeout = setTimeout(() => finish(), seconds * 1000);
   } catch (e) {
@@ -622,10 +639,16 @@ window.addEventListener('pagehide', () => {
   cancel();
 });
 window.addEventListener('pageshow', requestDisplay);
+window.addEventListener('beforeunload', (e) => {
+  if (voiceLibraryUnsaved()) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
+});
 render();
 
 startStudio({
-  punch({ name, bpm, bars, instrument, bar, backing, onKeep }) {
+  punch({ name, bpm, bars, instrument, bar, prepareAudio, stepAt, onKeep }) {
     changePattern(() => {
       newEntry(library);
       const e = currentEntry(library);
@@ -635,7 +658,7 @@ startStudio({
     document.querySelector('track-tab[value="' + instrument + '"] button').click();
     track = instrument;
     firstStep = bar * BAR_STEPS;
-    record(null, true, { backing, onKeep });
+    record(null, true, { prepareAudio, stepAt, onKeep });
   },
   busy: () => !['idle', 'review'].includes(mode),
   stop: () => {

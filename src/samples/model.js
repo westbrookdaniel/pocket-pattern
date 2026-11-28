@@ -1,4 +1,5 @@
 export const MAX_SECONDS = 30;
+export const SAMPLE_RATES = [44100, 22050, 11025];
 export const PITCH_LIMIT = 12;
 export const DEFAULT_ADSR = { attack: 0, decay: 0, sustain: 1, release: 0 };
 const MAX_NAME = 80;
@@ -8,6 +9,17 @@ const byteOrder = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
 
 function validId(id) {
   return typeof id === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(id);
+}
+
+export const MAX_OWNED_SAMPLES = 2048;
+export function validOwnedSamples(ids) {
+  return (
+    ids === undefined ||
+    (Array.isArray(ids) &&
+      ids.length <= MAX_OWNED_SAMPLES &&
+      new Set(ids).size === ids.length &&
+      ids.every(validId))
+  );
 }
 
 function validAudio(rate, frames, channels) {
@@ -113,6 +125,44 @@ export function sampleInfo(sample) {
     duration: outputFrames(sample) / rate,
     loopStart,
   };
+}
+
+export async function convertSampleRate(sample, rate) {
+  if (!SAMPLE_RATES.includes(rate) || rate >= sample.rate)
+    throw Error('Choose a rate below the original sample rate.');
+  const { rate: oldRate, channels } = sample;
+  const scale = rate / oldRate;
+  const length = Math.max(1, Math.round(sample.frames * scale));
+  const context = new OfflineAudioContext(channels.length, length, rate);
+  const input = context.createBuffer(channels.length, sample.frames, oldRate);
+  channels.forEach((channel, index) => input.copyToChannel(channel, index));
+  const source = context.createBufferSource();
+  source.buffer = input;
+  source.connect(context.destination);
+  source.start();
+  const rendered = await context.startRendering();
+  const converted = createSample(
+    sample.name,
+    rate,
+    channels.map((_, index) => rendered.getChannelData(index)),
+    sample.id,
+  );
+  const start = Math.min(length - 1, Math.round(sample.start * scale));
+  return changeSample(
+    { ...sample, ...converted },
+    {
+      start,
+      end: Math.max(start + 1, Math.min(length, Math.round(sample.end * scale))),
+      loopPoint:
+        sample.loopPoint === undefined
+          ? undefined
+          : Math.min(length - 1, Math.round(sample.loopPoint * scale)),
+      reverse: sample.reverse,
+      normalize: sample.normalize,
+      pitch: sample.pitch,
+      loop: sample.loop,
+    },
+  );
 }
 
 export function copySelection(sample) {

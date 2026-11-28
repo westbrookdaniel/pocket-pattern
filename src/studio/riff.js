@@ -4,7 +4,12 @@ const pitchName = (m) =>
   ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'][m % 12] +
   (Math.floor(m / 12) - 1);
 export const blankRiff = () => ({ id: uid(), name: 'New riff', color: 2, bars: 1, notes: [] });
-export function riffEditor(host, s, view, { change, choose, newRiff, samples, audition, punch }) {
+export function riffEditor(
+  host,
+  s,
+  view,
+  { change, choose, newRiff, samples, audition, punch, occurrence },
+) {
   const r = s.riffs.find((x) => x.id === view.riffId),
     head = node('div', 'panel-title'),
     chooseRiff = node('select');
@@ -197,6 +202,10 @@ export function riffEditor(host, s, view, { change, choose, newRiff, samples, au
       );
   if (view.instrument !== 'Sample')
     tools.append(button('Re-record this bar', () => punch(r, view.instrument, page)));
+  if (view.instrument !== 'Sample' && occurrence)
+    tools.append(
+      button('Re-record this occurrence', () => punch(r, view.instrument, page, occurrence)),
+    );
   host.append(tools);
   const n = r.notes[view.note];
   if (!n || !belongs(n)) return;

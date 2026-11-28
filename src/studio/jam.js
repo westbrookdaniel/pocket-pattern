@@ -1,8 +1,12 @@
+import { assignment, defaultJamMix } from './jam-settings.js';
 import { button, node } from './arranger.js';
 import { riffSong } from './project.js';
 import { playSong } from '../studio-audio/index.js';
 const keyBanks = ['1234', 'qwer', 'asdf', 'zxcv'];
-export function jam(host, { song, score, context, loadSample, onError, commitJam, assign }) {
+export function jam(
+  host,
+  { song, score, context, loadSample, onError, commitJam, assign, changeMix },
+) {
   let voices = new Map(),
     serial = 0,
     take = null,
@@ -10,7 +14,9 @@ export function jam(host, { song, score, context, loadSample, onError, commitJam
     active = false,
     frame,
     gameKeys = new Set();
-  let clock, recordControl;
+  let clock,
+    recordControl,
+    menuBank = 0;
   const momentary = new Set(),
     breaks = new Map(),
     melodySteps = [11, 9, 12, 7, 4, 5, 2, 0];
@@ -22,6 +28,8 @@ export function jam(host, { song, score, context, loadSample, onError, commitJam
       start: step(),
       offset: Math.floor(v.player.position() * 16),
       note: v.note,
+      volume: v.volume,
+      octave: v.octave,
     };
     take.hits.push(v.hit);
   }
@@ -47,7 +55,8 @@ export function jam(host, { song, score, context, loadSample, onError, commitJam
     voice?.player?.stop();
     voices.delete(k);
   };
-  function stop() {
+  function pause() {
+    if (take && take.pausedAt === undefined) take.pausedAt = clock.currentTime;
     serial++;
     for (const k of voices.keys()) stopVoice(k);
     cancelAnimationFrame(frame);
@@ -55,6 +64,9 @@ export function jam(host, { song, score, context, loadSample, onError, commitJam
     momentary.clear();
     breaks.clear();
     active = false;
+  }
+  function stop() {
+    pause();
     take = null;
   }
   async function trigger(bank, pad, oneShot = false, keyOverride) {
@@ -62,7 +74,9 @@ export function jam(host, { song, score, context, loadSample, onError, commitJam
     let intendedVoice;
     try {
       const s = song(),
-        riff = s.riffs.find((r) => r.id === (s.jamMelody?.[bank] ?? selected[bank]?.[pad]));
+        riff = s.riffs.find(
+          (r) => r.id === (s.jamMelody?.[bank] ?? assignment(s, bank, pad, oneShot)),
+        );
       if (!riff) return;
       if (voices.has(k)) {
         stopVoice(k);
@@ -98,7 +112,15 @@ export function jam(host, { song, score, context, loadSample, onError, commitJam
       }
       const solo = riffSong(s, audition);
       if (melody) solo.riffs = [audition];
+      const mix = s.jamMix?.[bank] ?? { volume: 1, octave: 0 };
       const music = await score(solo);
+      for (const lane of music.lanes) {
+        lane.mix.volume *= mix.volume;
+        for (const n of lane.events)
+          if (n.instrument !== 'Drums')
+            n.pitch = Math.max(0, Math.min(127, n.pitch + 12 * mix.octave));
+      }
+      Object.assign(voice, { volume: mix.volume, octave: mix.octave, pad, bank, oneShot });
       const player = await playSong(ctx, music, {
         loadSample,
         loop: !oneShot,
@@ -130,6 +152,22 @@ export function jam(host, { song, score, context, loadSample, onError, commitJam
       onError(e);
     }
   }
+  function setPlayerMix(bank, values) {
+    if (!changeMix(bank, values)) return;
+    const mix = song().jamMix[bank];
+    for (const [key, v] of [...voices]) {
+      if (v.bank !== bank || !v.player) continue;
+      if (v.octave !== mix.octave) {
+        stopVoice(key);
+        trigger(bank, v.pad, v.oneShot, key);
+      } else {
+        closeHit(v);
+        v.volume = mix.volume;
+        for (const id of v.lanes) v.player.setMix(id, { volume: 0.76 * mix.volume });
+        beginHit(v);
+      }
+    }
+  }
   function updateLights() {
     host
       .querySelectorAll('.jam-pad')
@@ -137,13 +175,38 @@ export function jam(host, { song, score, context, loadSample, onError, commitJam
   }
   function poll() {
     if (!active) return;
+    if (document.querySelector('dialog[open]')) {
+      frame = requestAnimationFrame(poll);
+      return;
+    }
     const down = new Set();
     const consoleMode = document.body.classList.contains('ps-mode');
-    const menuOpen = consoleMode && !document.querySelector('.ps-popup')?.hidden;
+    const popup = consoleMode && !document.querySelector('.ps-popup')?.hidden;
     for (const [i, g] of Array.from(navigator.getGamepads?.() ?? []).entries())
       if (g && i < 4) {
+        const menuOpen = popup && i === menuBank;
+        const shoulder = g.buttons.slice(4, 8).some((b) => b.pressed);
+        for (const [index, property, delta] of [
+          [12, 'volume', 0.1],
+          [13, 'volume', -0.1],
+          [14, 'octave', -1],
+          [15, 'octave', 1],
+        ]) {
+          if (menuOpen || !g.buttons[index]?.pressed || (property === 'octave' && !shoulder))
+            continue;
+          const k = i + ':adjust' + index;
+          down.add(k);
+          if (!gameKeys.has(k)) {
+            const m = song().jamMix?.[i] ?? defaultJamMix()[i];
+            const next = Math.min(
+              property === 'volume' ? 1 : 3,
+              Math.max(property === 'volume' ? 0 : -3, m[property] + delta),
+            );
+            setPlayerMix(i, { [property]: next });
+          }
+        }
         const direction =
-          !menuOpen && consoleMode
+          !menuOpen && !shoulder && consoleMode
             ? g.buttons[14]?.pressed
               ? 0
               : g.buttons[15]?.pressed
@@ -188,12 +251,16 @@ export function jam(host, { song, score, context, loadSample, onError, commitJam
     frame = requestAnimationFrame(poll);
   }
   function render() {
-    stop();
+    cancelAnimationFrame(frame);
+    if (take?.pausedAt !== undefined) {
+      take.start += clock.currentTime - take.pausedAt;
+      delete take.pausedAt;
+    }
     active = true;
     const s = song(),
       banks = node('div', 'jam-banks'),
       top = node('div', 'panel-title'),
-      record = button('Record jam', async () => {
+      record = button(take ? 'Keep performance' : 'Record jam', async (asNew) => {
         try {
           if (!take) {
             clock = await context();
@@ -202,10 +269,15 @@ export function jam(host, { song, score, context, loadSample, onError, commitJam
             record.textContent = 'Keep performance';
             return;
           }
+          for (const v of voices.values()) closeHit(v);
           const hits = take.hits;
+          if (hits.length && !commitJam(hits, asNew === true)) {
+            for (const v of voices.values()) beginHit(v);
+            return;
+          }
           stop();
           record.textContent = 'Record jam';
-          if (hits.length && commitJam(hits)) return 'saved';
+          if (hits.length) return 'saved';
           render();
         } catch (e) {
           onError(e);
@@ -286,9 +358,16 @@ export function jam(host, { song, score, context, loadSample, onError, commitJam
   });
   return {
     render,
+    menuBank: (bank) => (menuBank = bank),
     stop,
     trigger,
-    record: () => recordControl?.onclick(),
+    record: (asNew = false) => recordControl?.onclick(asNew),
+    pause,
+    setPlayerMix,
+    discard: () => {
+      stop();
+      render();
+    },
     break: (bank, pad) => trigger(bank, pad, true),
     down: (bank, pad) => voices.has(bank + ':' + pad),
     elapsed: () => {

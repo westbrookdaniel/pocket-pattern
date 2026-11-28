@@ -1,5 +1,8 @@
+import { checkReload } from './reload-browser.js';
+import { checkAudit } from './audit-browser.js';
 import { checkConsole } from './console-browser.js';
 import { checkStudio } from './studio-browser.js';
+import { checkMasterMixer, checkStudioAudio } from './studio-audio-browser.js';
 import { checkGridInteraction } from './grid-interaction.js';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -29,7 +32,8 @@ async function session(wav, run, consoleMode = false) {
     ],
   });
   try {
-    const page = await browser.newPage({ viewport: { width: 840, height: 780 } });
+    const context = await browser.newContext({ viewport: { width: 840, height: 780 } });
+    const page = await context.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(url);
@@ -139,7 +143,8 @@ try {
       assert.ok((await page.locator('#' + track + ' [aria-pressed="true"]').count()) > 2);
     }
     const saved = () =>
-      page.evaluate(() => {
+      page.evaluate(async () => {
+        await navigator.locks.request('pocket-pattern.library.v1', () => {});
         const lib = JSON.parse(localStorage.getItem('pocket-pattern.library.v1'));
         return lib.entries.find((e) => e.id === lib.current).pattern;
       });
@@ -182,7 +187,13 @@ try {
     assert.deepEqual(await saved(), copied);
   });
   await session(wav, checkConsole, true);
+  await session(wav, checkAudit, true);
+  await session(wav, checkReload, true);
   await session(wav, (page) => checkStudio(page, tmp));
+  await session(wav, async (page) => {
+    await checkMasterMixer(page);
+    await checkStudioAudio(page);
+  });
   console.log(
     'Verified microphone transcription and punch-in, editing, history, song arrangement, automation, jam recording, sample capture, portable projects, stereo export and mobile views.',
   );

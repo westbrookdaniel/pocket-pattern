@@ -1,5 +1,6 @@
 import { node, button } from './arranger.js';
-import { limits } from './project.js';
+import { limits, modes } from './project.js';
+import { conductor, reverbRoomLabel, reverbRooms } from '../sequencer/conductor.js';
 export function mixer(host, s, laneId, change, select, live) {
   const bank = node('div', 'mix-bank'),
     editor = node('div', 'automation');
@@ -157,25 +158,6 @@ export function mixer(host, s, laneId, change, select, live) {
     );
     editor.append(row);
   }
-  const master = node('details', 'conductor-panel'),
-    masterFields = node('div', 'field-row');
-  master.append(node('summary', '', 'Song tempo & key'));
-  const cue = {};
-  for (const [key, label, min, max, initial] of [
-    ['bar', 'At bar', 1, s.bars, 1],
-    ['bpm', 'Tempo', 30, 300, s.bpm],
-    ['transpose', 'Semitones', -48, 48, 0],
-  ]) {
-    const field = node('label', '', label),
-      input = node('input');
-    input.type = 'number';
-    input.min = min;
-    input.max = max;
-    input.value = initial;
-    cue[key] = input;
-    field.append(input);
-    masterFields.append(field);
-  }
   const channelName = node('input'),
     channelLabel = node('label', '', 'Channel name');
   channelName.value = lane.name;
@@ -195,28 +177,206 @@ export function mixer(host, s, laneId, change, select, live) {
   const channelTools = node('div', 'field-row');
   channelTools.append(channelLabel, remove);
   editor.append(channelTools);
-  masterFields.append(
-    button('Set change', () =>
-      change('write tempo and key', (p) => {
-        const point = {
-          bar: cue.bar.valueAsNumber - 1,
-          bpm: cue.bpm.valueAsNumber,
-          transpose: cue.transpose.valueAsNumber,
-        };
-        p.master = [...(p.master ?? []).filter((x) => x.bar !== point.bar), point].sort(
-          (a, b) => a.bar - b.bar,
-        );
+  const master = masterPanel(s, change, host.querySelector('.conductor-panel')?.open);
+  host.replaceChildren(bank, editor, master);
+}
+
+function field(row, label, input) {
+  const wrapper = node('label', '', label);
+  input.ariaLabel = label;
+  wrapper.append(input);
+  row.append(wrapper);
+  return input;
+}
+
+function numberField(row, label, min, max, value, step = 1) {
+  const input = node('input');
+  input.type = 'number';
+  input.min = min;
+  input.max = max;
+  input.step = step;
+  input.value = value;
+  return field(row, label, input);
+}
+
+function masterPanel(song, change, open) {
+  const panel = node('details', 'conductor-panel'),
+    tempoFields = node('div', 'field-row'),
+    rangeFields = node('div', 'field-row');
+  panel.open = Boolean(open);
+  panel.append(
+    node('summary', '', 'Master automation'),
+    node('h3', '', 'Tempo and key'),
+    tempoFields,
+  );
+  const at = numberField(tempoFields, 'At bar', 1, song.bars, 1);
+  const bpm = numberField(tempoFields, 'Tempo', 30, 300, song.bpm);
+  const tempoEnd = numberField(tempoFields, 'Ramp to BPM', 30, 300, '');
+  tempoEnd.placeholder = 'Optional';
+  const through = numberField(tempoFields, 'Tempo through bar', 1, song.bars, song.bars);
+  const transpose = numberField(tempoFields, 'Semitones', -48, 48, 0);
+  const mode = field(tempoFields, 'Key mode', node('select'));
+  for (const key of modes) mode.add(new Option(key[0].toUpperCase() + key.slice(1), key));
+
+  const points = song.master ?? [];
+  const clock = conductor(song);
+  function showTempo() {
+    const index = at.valueAsNumber - 1;
+    const point = points.find((p) => p.bar === index);
+    bpm.value = Math.round(clock.tempos[index] ?? song.bpm);
+    tempoEnd.value = point?.tempoRamp?.bpm ?? '';
+    through.min = at.valueAsNumber;
+    through.value = point?.tempoRamp?.endBar ?? song.bars;
+    through.disabled = !tempoEnd.value;
+    transpose.value = clock.keys[index] ?? 0;
+    mode.value = clock.modes[index] ?? 'chromatic';
+  }
+  at.onchange = showTempo;
+  tempoEnd.oninput = () => (through.disabled = !tempoEnd.value);
+  showTempo();
+
+  function edit(label, bar, update) {
+    change(label, (project) => {
+      const all = project.master ?? [];
+      const point = { ...(all.find((p) => p.bar === bar) ?? {}), bar };
+      update(point);
+      project.master = all.filter((p) => p.bar !== bar);
+      if (Object.keys(point).length > 1) project.master.push(point);
+      project.master.sort((a, b) => a.bar - b.bar);
+    });
+  }
+
+  tempoFields.append(
+    button('Set tempo', () =>
+      edit('write tempo', at.valueAsNumber - 1, (point) => {
+        point.bpm = bpm.valueAsNumber;
+        if (tempoEnd.value)
+          point.tempoRamp = { endBar: through.valueAsNumber, bpm: tempoEnd.valueAsNumber };
+        else delete point.tempoRamp;
       }),
     ),
   );
-  master.append(masterFields);
-  for (const pt of s.master ?? [])
-    master.append(
-      button('Remove bar ' + (pt.bar + 1) + ' · ' + pt.bpm + ' BPM · ' + pt.transpose + ' st', () =>
-        change('remove tempo change', (s) => (s.master = s.master.filter((p) => p.bar !== pt.bar))),
-      ),
-    );
-  host.replaceChildren(bank, editor, master);
+  tempoFields.append(
+    button('Set key', () =>
+      edit('write key', at.valueAsNumber - 1, (point) => {
+        point.transpose = transpose.valueAsNumber;
+        point.mode = mode.value;
+      }),
+    ),
+  );
+
+  panel.append(node('h3', '', 'Master volume and reverb'), rangeFields);
+  const kind = field(rangeFields, 'Master parameter', node('select'));
+  kind.add(new Option('Volume', 'volume'));
+  kind.add(new Option('Reverb', 'reverb'));
+  const rangeStart = numberField(rangeFields, 'From bar', 1, song.bars, 1);
+  const rangeEnd = numberField(rangeFields, 'Through bar', 1, song.bars, song.bars);
+  const from = numberField(rangeFields, 'Start level (%)', 0, 100, 100);
+  const to = numberField(rangeFields, 'End level (%)', 0, 100, 0);
+  const room = field(rangeFields, 'Room', node('select'));
+  const availableRooms = new Set(reverbRooms);
+  for (const point of points) if (point.reverb?.room) availableRooms.add(point.reverb.room);
+  for (const preset of availableRooms) room.add(new Option(reverbRoomLabel(preset), preset));
+  const delayFrom = numberField(rangeFields, 'Start delay (ms)', 0, 500, 0);
+  const delayTo = numberField(rangeFields, 'End delay (ms)', 0, 500, 0);
+  const feedbackFrom = numberField(rangeFields, 'Start feedback (%)', 0, 100, 0);
+  const feedbackTo = numberField(rangeFields, 'End feedback (%)', 0, 100, 0);
+  function showRange() {
+    const point = points.find((p) => p.bar === rangeStart.valueAsNumber - 1)?.[kind.value];
+    rangeEnd.min = rangeStart.valueAsNumber;
+    rangeEnd.value = point?.endBar ?? song.bars;
+    from.value = Math.round((point?.from ?? (kind.value === 'volume' ? 1 : 0)) * 100);
+    to.value = Math.round((point?.to ?? (kind.value === 'volume' ? 0 : 1)) * 100);
+    for (const input of [room, delayFrom, delayTo, feedbackFrom, feedbackTo])
+      input.parentElement.hidden = kind.value !== 'reverb';
+    room.value = point?.room ?? 'room';
+    delayFrom.value = point?.delay?.from ?? 0;
+    delayTo.value = point?.delay?.to ?? 0;
+    feedbackFrom.value = Math.round((point?.feedback?.from ?? 0) * 100);
+    feedbackTo.value = Math.round((point?.feedback?.to ?? 0) * 100);
+  }
+  kind.onchange = showRange;
+  rangeStart.onchange = showRange;
+  showRange();
+  rangeFields.append(
+    button('Set range', () =>
+      edit('write master range', rangeStart.valueAsNumber - 1, (point) => {
+        const range = {
+          endBar: rangeEnd.valueAsNumber,
+          from: from.valueAsNumber / 100,
+          to: to.valueAsNumber / 100,
+        };
+        if (kind.value === 'reverb') {
+          range.room = room.value;
+          range.delay = { from: delayFrom.valueAsNumber, to: delayTo.valueAsNumber };
+          range.feedback = {
+            from: feedbackFrom.valueAsNumber / 100,
+            to: feedbackTo.valueAsNumber / 100,
+          };
+        }
+        point[kind.value] = range;
+      }),
+    ),
+  );
+
+  function row(text, key, bar, remove) {
+    const line = node('div', 'auto-point');
+    const removeButton = button('Remove', () => edit('remove ' + key, bar, remove));
+    removeButton.ariaLabel = 'Remove ' + key + ' at bar ' + (bar + 1);
+    line.append(node('span', '', text), removeButton);
+    panel.append(line);
+  }
+  for (const point of points) {
+    const bar = point.bar + 1;
+    if (point.bpm !== undefined || point.tempoRamp) {
+      const tempo = (point.bpm ?? Math.round(clock.tempos[point.bar])) + ' BPM';
+      const ramp = point.tempoRamp
+        ? ' to ' + point.tempoRamp.bpm + ' BPM through bar ' + point.tempoRamp.endBar
+        : '';
+      row('Bar ' + bar + ' · ' + tempo + ramp, 'tempo', point.bar, (entry) => {
+        delete entry.bpm;
+        delete entry.tempoRamp;
+      });
+    }
+    if (point.transpose !== undefined || point.mode) {
+      const key = (point.transpose ?? clock.keys[point.bar]) + ' st · ' + clock.modes[point.bar];
+      row('Bar ' + bar + ' · ' + key, 'key', point.bar, (entry) => {
+        delete entry.transpose;
+        delete entry.mode;
+      });
+    }
+    for (const kind of ['volume', 'reverb']) {
+      const range = point[kind];
+      if (!range) continue;
+      const room = range.room ? ' · ' + range.room : '';
+      const delay = range.delay ? ' · ' + range.delay.from + ' to ' + range.delay.to + ' ms' : '';
+      const feedback = range.feedback
+        ? ' · feedback ' +
+          display(kind, range.feedback.from) +
+          ' to ' +
+          display(kind, range.feedback.to)
+        : '';
+      row(
+        'Bars ' +
+          bar +
+          '–' +
+          range.endBar +
+          ' · ' +
+          kind +
+          ' · ' +
+          display(kind, range.from) +
+          ' to ' +
+          display(kind, range.to) +
+          room +
+          delay +
+          feedback,
+        kind,
+        point.bar,
+        (entry) => delete entry[kind],
+      );
+    }
+  }
+  return panel;
 }
 function display(k, v) {
   return k === 'cutoff'

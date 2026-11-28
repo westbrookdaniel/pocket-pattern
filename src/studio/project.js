@@ -1,9 +1,14 @@
+import { validateTemplates } from './jam-templates.js';
+import { validOwnedSamples } from '../samples/model.js';
+import { shapes } from './video-shapes.js';
+import { validChases } from './chase-model.js';
 import { curves, validCurve } from '../audio/expression.js';
+import { validReverbRoom } from '../sequencer/conductor.js';
 // Times in a project are zero-based bars. Compiled note times are sixteenths.
 export const MAX_SONG_BARS = 999;
 export const instruments = ['Drums', 'Bass', 'Lead', 'Keys', 'Pad', 'Pluck', 'Sample'];
 export const colors = ['#e5b949', '#4bcaa1', '#53bde3', '#a598ed', '#ec886f', '#b8d458'];
-export const shapes = ['Tunnel', 'Wireframe', 'Orbit', 'Terrain', 'Particles', 'Text'];
+export { shapes } from './video-shapes.js';
 export const mixDefaults = () => ({
   volume: 0.76,
   pan: 0,
@@ -39,6 +44,48 @@ const name = (v) => typeof v === 'string' && v.trim().length > 0 && v.length <= 
 const list = (a, max) => Array.isArray(a) && a.length <= max;
 const unique = (a) => new Set(a.map((x) => x.id)).size === a.length;
 export const limits = { volume: [0, 1], pan: [-1, 1], cutoff: [20, 20000] };
+export const modes = ['chromatic', 'major', 'minor'];
+export const noteEffects = ['none', 'echo', 'reverb'];
+export const subdivisionStyles = ['off', 'dry', 'reverb'];
+
+function validMaster(point, first, bars) {
+  if (!point || !int(point.bar, first, bars - 1)) return false;
+  if (point.bpm !== undefined && !int(point.bpm, 30, 300)) return false;
+  if (point.transpose !== undefined && !int(point.transpose, -48, 48)) return false;
+  if (point.mode !== undefined && !modes.includes(point.mode)) return false;
+  const end = (range) => range && int(range.endBar, point.bar + 1, bars);
+  if (
+    point.tempoRamp !== undefined &&
+    (!end(point.tempoRamp) || !int(point.tempoRamp.bpm, 30, 300))
+  )
+    return false;
+  const levels = (range, max) => range && inRange(range.from, 0, max) && inRange(range.to, 0, max);
+  if (point.volume !== undefined && (!end(point.volume) || !levels(point.volume, 1))) return false;
+  const reverb = point.reverb;
+  return (
+    reverb === undefined ||
+    (end(reverb) &&
+      levels(reverb, 1) &&
+      (reverb.room === undefined || validReverbRoom(reverb.room)) &&
+      (reverb.delay === undefined || levels(reverb.delay, 500)) &&
+      (reverb.feedback === undefined || levels(reverb.feedback, 1)))
+  );
+}
+
+function validAmChannels(riff) {
+  const routing = riff.amChannels;
+  if (routing === undefined) return true;
+  if (!routing || typeof routing !== 'object' || Array.isArray(routing)) return false;
+  const last = (riff.channels ?? 1) - 1;
+  return Object.entries(routing).every(
+    ([source, target]) =>
+      String(Number(source)) === source &&
+      int(Number(source), 0, last) &&
+      int(target, 0, last) &&
+      !Object.hasOwn(routing, target),
+  );
+}
+
 export function validSong(s) {
   if (
     !s ||
@@ -50,22 +97,17 @@ export function validSong(s) {
     !list(s.riffs, 2048) ||
     !list(s.lanes, 24) ||
     !s.lanes.length ||
-    !list(s.visuals, MAX_SONG_BARS * 6)
+    !list(s.visuals, MAX_SONG_BARS * 8)
   )
     return false;
   if (
     s.master !== undefined &&
     (!list(s.master, MAX_SONG_BARS) ||
-      !s.master.every(
-        (m, i) =>
-          m &&
-          int(m.bar, i ? s.master[i - 1].bar + 1 : 0, s.bars - 1) &&
-          int(m.bpm, 30, 300) &&
-          int(m.transpose, -48, 48),
-      ))
+      !s.master.every((m, i) => validMaster(m, i ? s.master[i - 1].bar + 1 : 0, s.bars)))
   )
     return false;
   const ids = new Map();
+  const eventCounts = new Map();
   for (const r of s.riffs) {
     if (
       !r ||
@@ -75,11 +117,13 @@ export function validSong(s) {
       !int(r.bars, 1, 16) ||
       !int(r.channels ?? 1, 1, 24) ||
       !int(r.color, 0, 5) ||
+      !validAmChannels(r) ||
       !list(r.notes, 8192)
     )
       return false;
     ids.set(r.id, r);
-    for (const n of r.notes)
+    let count = 0;
+    for (const n of r.notes) {
       if (
         !n ||
         !instruments.includes(n.instrument) ||
@@ -87,8 +131,27 @@ export function validSong(s) {
         !int(n.step, 0, r.bars * 16 - 1) ||
         !int(n.length, 1, r.bars * 16 - n.step) ||
         !int(n.pitch, 0, 127) ||
+        (n.originalPitch !== undefined && !int(n.originalPitch, 0, 127)) ||
         !inRange(n.velocity, 0, 1) ||
+        (n.gainRamps !== undefined &&
+          (!list(n.gainRamps, 32) ||
+            !n.gainRamps.every(
+              (ramp) =>
+                Array.isArray(ramp) &&
+                ramp.length === 2 &&
+                inRange(ramp[0], 0, 1) &&
+                inRange(ramp[1], 0, 1),
+            ))) ||
+        (n.amTarget !== undefined &&
+          (!int(n.amTarget, 0, (r.channels ?? 1) - 1) || n.amTarget === (n.channel ?? 0))) ||
         (n.repeat !== undefined && !int(n.repeat, 1, 8)) ||
+        (n.subdivisions !== undefined &&
+          (!list(n.subdivisions, 8) ||
+            !n.subdivisions.length ||
+            !n.subdivisions.every((style) => subdivisionStyles.includes(style)))) ||
+        (n.effect !== undefined && !noteEffects.includes(n.effect)) ||
+        (n.am !== undefined &&
+          (!n.am || !inRange(n.am.rate, 0.1, 32) || !inRange(n.am.depth, 0, 1))) ||
         (n.muted !== undefined && typeof n.muted !== 'boolean') ||
         (n.bend !== undefined && !inRange(n.bend, -12, 12)) ||
         (n.vibrato !== undefined && !inRange(n.vibrato, 0, 1)) ||
@@ -99,6 +162,10 @@ export function validSong(s) {
         (n.instrument === 'Sample' && !name(n.sampleId))
       )
         return false;
+      if (!n.muted)
+        count += n.subdivisions?.filter((style) => style !== 'off').length ?? n.repeat ?? 1;
+    }
+    eventCounts.set(r.id, count);
   }
   if (!s.lanes.every((l) => l && name(l.id) && name(l.name)) || !unique(s.lanes)) return false;
   if (
@@ -143,7 +210,8 @@ export function validSong(s) {
         !ids.has(c.riff) ||
         !int(c.bar, end, s.bars - 1) ||
         !int(c.transpose, -48, 48) ||
-        !inRange(c.gain, 0, 1)
+        !inRange(c.gain, 0, 1) ||
+        (c.gainEnd !== undefined && !inRange(c.gainEnd, 0, 1))
       )
         return false;
       end = c.bar + ids.get(c.riff).bars;
@@ -153,7 +221,7 @@ export function validSong(s) {
         if (occupied[i].subarray(c.bar, end).includes(1)) return false;
         occupied[i].fill(1, c.bar, end);
       }
-      eventCount += ids.get(c.riff).notes.reduce((count, n) => count + (n.repeat ?? 1), 0);
+      eventCount += eventCounts.get(c.riff);
       if (eventCount > 120000) return false;
       clipIds.add(c.id);
     }
@@ -171,12 +239,32 @@ export function validSong(s) {
       points.add(key);
     }
   }
+  if (!validChases(s) || !validateTemplates(s)) return false;
+  if (!validOwnedSamples(s.sampleIds) || (s.memorySlot !== undefined && !int(s.memorySlot, 0, 299)))
+    return false;
+  if (
+    s.jamBreaks !== undefined &&
+    (!list(s.jamBreaks, 4) ||
+      s.jamBreaks.length !== 4 ||
+      !s.jamBreaks.every(
+        (row) =>
+          Array.isArray(row) && row.length === 4 && row.every((id) => id === null || ids.has(id)),
+      ))
+  )
+    return false;
+  if (
+    s.jamMix !== undefined &&
+    (!list(s.jamMix, 4) ||
+      s.jamMix.length !== 4 ||
+      !s.jamMix.every((m) => m && inRange(m.volume, 0, 1) && int(m.octave, -3, 3)))
+  )
+    return false;
   const cues = new Set();
   return s.visuals.every((v) => {
     if (
       !v ||
       !int(v.bar, 0, s.bars - 1) ||
-      !int(v.layer ?? 0, 0, 5) ||
+      !int(v.layer ?? 0, 0, 7) ||
       !shapes.includes(v.shape) ||
       !int(v.color, 0, 5) ||
       !inRange(v.speed, 0.25, 4) ||
@@ -218,6 +306,7 @@ export function placeClip(s, laneId, riffId, bar, movingId = null) {
     bar,
     transpose: old?.transpose ?? 0,
     gain: old?.gain ?? 1,
+    ...(old?.gainEnd !== undefined ? { gainEnd: old.gainEnd } : {}),
   };
   lane.clips.push(c);
   lane.clips.sort((a, b) => a.bar - b.bar);
@@ -233,21 +322,47 @@ export function compileSong(s) {
   }));
   for (const [base, lane] of s.lanes.entries())
     for (const c of lane.clips) {
-      for (const n of riffs.get(c.riff).notes) {
+      const riff = riffs.get(c.riff);
+      const regionGain =
+        c.gainEnd === undefined || c.gainEnd === c.gain
+          ? undefined
+          : {
+              start: c.bar * 16,
+              end: (c.bar + riff.bars) * 16,
+              from: c.gain,
+              to: c.gainEnd,
+            };
+      for (const n of riff.notes) {
         if (n.muted) continue;
-        const repeats = n.repeat ?? 1,
-          length = n.length / repeats;
-        for (let i = 0; i < repeats; i++)
-          lanes[base + (n.channel ?? 0)].events.push({
+        const channel = n.channel ?? 0;
+        const target = n.amTarget ?? riff.amChannels?.[channel];
+        const modulator = target !== undefined;
+        const output = lanes[base + (target ?? channel)].events;
+        const repeats = n.subdivisions?.length ?? n.repeat ?? 1;
+        const length = n.length / repeats;
+        for (let i = 0; i < repeats; i++) {
+          const subdivision = n.subdivisions?.[i];
+          if (subdivision === 'off') continue;
+          const gainRamps = n.gainRamps?.map(([from, to]) => [
+            from + ((to - from) * i) / repeats,
+            from + ((to - from) * (i + 1)) / repeats,
+          ]);
+          output.push({
             ...n,
             step: c.bar * 16 + n.step + i * length,
             length,
             pitch:
-              n.instrument === 'Drums'
+              n.instrument === 'Drums' && !modulator
                 ? n.pitch
                 : Math.max(0, Math.min(127, n.pitch + c.transpose)),
-            velocity: n.velocity * c.gain,
+            velocity: n.velocity * (modulator || regionGain ? 1 : c.gain),
+            ...(c.transpose ? { originalPitch: n.originalPitch ?? n.pitch } : {}),
+            ...(gainRamps ? { gainRamps } : {}),
+            ...(regionGain && !modulator ? { regionGain } : {}),
+            ...(subdivision ? { subdivision } : {}),
+            ...(modulator ? { modulator: true } : {}),
           });
+        }
       }
     }
   lanes.forEach((l) => l.events.sort((a, b) => a.step - b.step));

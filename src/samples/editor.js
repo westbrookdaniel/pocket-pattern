@@ -1,6 +1,7 @@
 import { openCapture } from '../audio/capture.js';
 import {
   changeSample,
+  convertSampleRate,
   copySelection,
   createSample,
   cutSelection,
@@ -8,12 +9,14 @@ import {
   MAX_SECONDS,
   pasteSelection,
   renderSample,
+  SAMPLE_RATES,
   sampleInfo,
   trimSample,
   trimSelection,
 } from './model.js';
 import { applyEnvelope, EFFECTS, processEffect } from './effects.js';
-import { listSamples, readSample, writeSamples } from './store.js';
+import { factorySampleIds } from './factory.js';
+import { deleteSamples, listSamples, readSample, writeSamples } from './store.js';
 import { markup } from './markup.js';
 import { drawSample } from './wave.js';
 
@@ -32,16 +35,32 @@ const ACTIONS = [
   'unzoom',
   'loop-point',
   'apply-effect',
+  'delete',
+  'keep',
+  'rate',
+  'convert',
 ];
 const seconds = (frames, rate) => String(Number((frames / rate).toFixed(6)));
 
-export function mountSamples(host, { onChange = () => {} } = {}) {
+export function mountSamples(
+  host,
+  {
+    onChange = () => {},
+    onCreate = () => {},
+    onRemove = () => {},
+    ownerId = () => undefined,
+    ownedIds = () => [],
+    protectedIds = () => [],
+  } = {},
+) {
   host.classList.add('sample-editor');
   host.innerHTML = markup;
   const el = Object.fromEntries(
     [...host.querySelectorAll('[data-sample]')].map((node) => [node.dataset.sample, node]),
   );
   let current = null;
+  let catalogue = [];
+  let removal = null;
   let drag = null;
   let cursor = 0;
   let zoom = null;
@@ -78,6 +97,7 @@ export function mountSamples(host, { onChange = () => {} } = {}) {
     const recording = !!recorder;
     const busy = working || recording;
     el.import.disabled = busy;
+    el.purge.disabled = busy || catalogue.length === 0;
     el.record.disabled = working;
     el.record.textContent = recording ? 'Finish sample' : 'Record sample';
     el.record.classList.toggle('recording', recording);
@@ -109,6 +129,12 @@ export function mountSamples(host, { onChange = () => {} } = {}) {
       el.paste.disabled ||= !clipboard;
       el.mix.disabled ||= !clipboard;
       el.undo.disabled ||= undoSample?.id !== current.id;
+      const kept = ownedIds().includes(current.id);
+      el.keep.hidden = ownerId() === undefined;
+      el.keep.disabled ||= kept;
+      el.keep.textContent = kept ? 'Kept with song' : 'Keep with song';
+      el.rate.disabled ||= el.rate.options.length <= 1;
+      el.convert.disabled ||= !el.rate.value || Number(el.rate.value) >= current.rate;
       el['loop-point'].disabled ||= cursor < current.start || cursor >= current.end;
     }
     for (const edge of EDGES) {
@@ -173,7 +199,10 @@ export function mountSamples(host, { onChange = () => {} } = {}) {
 
   function showSample(sample) {
     const sourceChanged = current?.channels !== sample?.channels;
-    const newClip = current?.id !== sample?.id || current?.frames !== sample?.frames;
+    const newClip =
+      current?.id !== sample?.id ||
+      current?.frames !== sample?.frames ||
+      current?.rate !== sample?.rate;
     const previousZoom = zoom;
     current = sample;
     if (newClip || (zoom && sample && (zoom.first > sample.start || zoom.last < sample.end)))
@@ -183,6 +212,11 @@ export function mountSamples(host, { onChange = () => {} } = {}) {
     if (!current) return;
     el.list.value = current.id;
     el.name.value = current.name;
+    const rates = SAMPLE_RATES.filter((rate) => rate < current.rate);
+    el.rate.replaceChildren(
+      new Option(current.rate + ' Hz', current.rate),
+      ...rates.map((rate) => new Option(rate + ' Hz', rate)),
+    );
     el.pitch.value = current.pitch;
     for (const option of FLAGS) el[option].checked = current[option];
     for (const field of ENVELOPE) el[field].value = (current.adsr ?? DEFAULT_ADSR)[field];
@@ -196,10 +230,11 @@ export function mountSamples(host, { onChange = () => {} } = {}) {
     const version = ++selection;
     try {
       await writes;
-      const catalogue = await listSamples();
-      const id = catalogue.some((sample) => sample.id === preferred) ? preferred : catalogue[0]?.id;
+      const loaded = await listSamples();
+      const id = loaded.some((sample) => sample.id === preferred) ? preferred : loaded[0]?.id;
       const sample = await readSample(id);
       if (version !== selection) return;
+      catalogue = loaded;
       el.list.replaceChildren(...catalogue.map(({ id, name }) => new Option(name, id)));
       showSample(sample);
     } catch (error) {
@@ -293,7 +328,7 @@ export function mountSamples(host, { onChange = () => {} } = {}) {
     writes = writes
       .then(async () => {
         try {
-          await writeSamples([next]);
+          await writeSamples([next], { existingOnly: true });
         } catch (error) {
           if (current === next) {
             const saved = await readSample(next.id).catch(() => null);
@@ -301,6 +336,7 @@ export function mountSamples(host, { onChange = () => {} } = {}) {
               showSample(saved);
               if (selected) selected.textContent = saved.name;
             }
+            if (current === next && !saved) void refresh();
           }
           showError(error);
           return;
@@ -325,17 +361,22 @@ export function mountSamples(host, { onChange = () => {} } = {}) {
     }
   }
 
-  async function addSample(sample) {
+  async function addSample(sample, owner) {
     stopAudition();
     await writes;
     await writeSamples([sample]);
-    await refresh(sample.id);
+    try {
+      await onCreate(sample.id, owner);
+    } finally {
+      await refresh(sample.id);
+      onChange();
+    }
     status('Saved ' + sample.name + '.');
-    onChange();
   }
 
   function importFile(file) {
     if (!file) return;
+    const owner = ownerId();
     run(async () => {
       status('Reading audio…');
       if (file.size > MAX_FILE) throw Error('Choose an audio file smaller than 32 MiB.');
@@ -357,7 +398,7 @@ export function mountSamples(host, { onChange = () => {} } = {}) {
           .replace(/\.[^.]+$/, '')
           .trim()
           .slice(0, 80) || 'Imported sample';
-      await addSample(createSample(name, buffer.sampleRate, channels));
+      await addSample(createSample(name, buffer.sampleRate, channels), owner);
     });
   }
 
@@ -369,10 +410,12 @@ export function mountSamples(host, { onChange = () => {} } = {}) {
     editorState();
   }
 
+  let recordingOwner;
   function record() {
     stopAudition();
     if (recorder) {
       const active = recorder;
+      const owner = recordingOwner;
       const version = ++captureVersion;
       clearTimeout(captureTimer);
       recorder = null;
@@ -382,11 +425,12 @@ export function mountSamples(host, { onChange = () => {} } = {}) {
         if (version !== captureVersion) return;
         const count = (await listSamples()).length;
         const name = 'Recording ' + (count + 1);
-        await addSample(createSample(name, rate, [samples.subarray(0, MAX_SECONDS * rate)]));
+        await addSample(createSample(name, rate, [samples.subarray(0, MAX_SECONDS * rate)]), owner);
       });
       return;
     }
     const version = ++captureVersion;
+    recordingOwner = ownerId();
     run(async () => {
       status('Opening microphone…');
       try {
@@ -458,6 +502,66 @@ export function mountSamples(host, { onChange = () => {} } = {}) {
     } catch (error) {
       showError(error);
     }
+  }
+
+  function protectedSamples() {
+    return new Set([...factorySampleIds, ...protectedIds()]);
+  }
+
+  function removalPlan(purge = false) {
+    const locked = protectedSamples();
+    const assets = purge
+      ? catalogue.filter(({ id }) => !locked.has(id))
+      : current && !locked.has(current.id)
+        ? [current]
+        : [];
+    const ids = assets.map(({ id }) => id);
+    const message = purge
+      ? ids.length
+        ? 'Permanently remove ' + ids.length + ' unused sample' + (ids.length === 1 ? '?' : 's?')
+        : 'No unused samples to purge.'
+      : ids.length
+        ? 'Permanently remove ' + current.name + '?'
+        : 'This factory sample or sample used by a saved song cannot be removed.';
+    return { ids, message, owner: ownerId() };
+  }
+
+  function remove(plan) {
+    if (!plan.ids.length || working || recorder) return;
+    return run(async () => {
+      await writes;
+      if (plan.owner !== ownerId())
+        throw Error('The active song changed. Review the sample list again.');
+      stopAudition();
+      await deleteSamples(plan.ids, protectedSamples);
+      if (plan.ids.includes(undoSample?.id)) undoSample = null;
+      await onRemove(plan.ids, plan.owner);
+      await refresh();
+      status(
+        plan.ids.length === 1 ? 'Removed one sample.' : 'Removed ' + plan.ids.length + ' samples.',
+      );
+      onChange();
+    });
+  }
+
+  function askToRemove(purge) {
+    removal = removalPlan(purge);
+    if (!removal.ids.length) return status(removal.message);
+    el['confirm-text'].textContent = removal.message;
+    el.confirm.returnValue = '';
+    el.confirm.showModal();
+  }
+
+  function convert(rate) {
+    if (!current || working || recorder) return;
+    return run(async () => {
+      stopAudition();
+      const sample = current;
+      const next = await convertSampleRate(sample, rate);
+      if (sample !== current) return;
+      apply(next);
+      await writes;
+    });
   }
 
   for (const edge of EDGES) {
@@ -547,6 +651,20 @@ export function mountSamples(host, { onChange = () => {} } = {}) {
   el.undo.onclick = () => {
     if (undoSample?.id === current.id) apply(undoSample, false);
   };
+  el.keep.onclick = () =>
+    run(async () => {
+      const sample = current;
+      await onCreate(sample.id, ownerId());
+      status('This sample will travel with the song.');
+    });
+  el.delete.onclick = () => askToRemove(false);
+  el.purge.onclick = () => askToRemove(true);
+  el.confirm.onclose = () => {
+    if (el.confirm.returnValue === 'remove' && removal) void remove(removal);
+    removal = null;
+  };
+  el.rate.onchange = () => editorState();
+  el.convert.onclick = () => convert(Number(el.rate.value));
   el.paste.onclick = () => performEdit(() => pasteSelection(current, clipboard, cursor));
   el.zoom.onclick = () => changeView({ first: current.start, last: current.end });
   el.unzoom.onclick = () => changeView(null);
@@ -580,6 +698,9 @@ export function mountSamples(host, { onChange = () => {} } = {}) {
 
   return {
     refresh,
+    removalPlan,
+    remove,
+    convert,
     snapshot: () => current && { current, cursor, ...viewport() },
     mark(kind, frame) {
       if (!current || working || recorder) return;
@@ -596,6 +717,7 @@ export function mountSamples(host, { onChange = () => {} } = {}) {
       const capturing = !!recorder || el.status.textContent === 'Opening microphone…';
       finishDrag(false);
       stopAudition();
+      if (el.confirm.open) el.confirm.close();
       if (capturing) {
         cancelRecording();
         status();

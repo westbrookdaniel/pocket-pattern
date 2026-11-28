@@ -27,11 +27,24 @@ export async function openCapture(ctx, onFailure) {
       autoGainControl: false,
     },
   });
-  let input, node;
+  let input,
+    node,
+    onState,
+    muteTimer,
+    released = false;
   const release = () => {
+    if (released) return;
+    released = true;
+    clearTimeout(muteTimer);
+    if (onState) ctx.removeEventListener('statechange', onState);
     for (const track of stream.getTracks()) {
+      track.onmute = track.onunmute = null;
       track.onended = null;
       track.stop();
+    }
+    if (node) {
+      node.onprocessorerror = null;
+      node.port.onmessage = null;
     }
     input?.disconnect();
     node?.disconnect();
@@ -60,14 +73,27 @@ export async function openCapture(ctx, onFailure) {
     };
     input.connect(node);
     node.connect(ctx.destination);
-    node.onprocessorerror = () => {
+    const interrupted = (message) => {
+      if (released) return;
       complete();
-      onFailure('The microphone stopped. Try another take.');
+      release();
+      onFailure(message);
     };
-    stream.getAudioTracks()[0].onended = () => {
-      complete();
-      onFailure('Microphone disconnected. Try another take.');
+    const mic = stream.getAudioTracks()[0];
+    node.onprocessorerror = () => interrupted('The microphone stopped. Try another take.');
+    mic.onended = () => interrupted('Microphone disconnected. Try another take.');
+    mic.onmute = () => {
+      clearTimeout(muteTimer);
+      muteTimer = setTimeout(() => {
+        if (mic.muted) interrupted('Microphone interrupted. Resume audio and record again.');
+      }, 1000);
     };
+    mic.onunmute = () => clearTimeout(muteTimer);
+    onState = () => {
+      if (ctx.state === 'interrupted' || ctx.state === 'suspended' || ctx.state === 'closed')
+        interrupted('Audio was interrupted. Resume audio and record again.');
+    };
+    ctx.addEventListener('statechange', onState);
     return {
       preview: () => levels,
       get revision() {

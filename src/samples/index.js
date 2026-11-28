@@ -1,5 +1,5 @@
 import { decodeSample, encodeSample, renderSample } from './model.js';
-import { readSample, readSamples, writeSamples } from './store.js';
+import { readSample, readSamples, writePortableSamples, writeSamples } from './store.js';
 
 export { listSamples } from './store.js';
 export { mountSamples } from './editor.js';
@@ -18,10 +18,18 @@ export async function exportSamples(ids) {
   });
 }
 
-export async function importSamples(assets) {
+function decodeAssets(assets) {
   if (!Array.isArray(assets)) throw Error('The project sample list is invalid.');
   const samples = assets.map(decodeSample);
   if (new Set(samples.map(({ id }) => id)).size !== samples.length)
     throw Error('The project contains duplicate sample IDs.');
-  await writeSamples(samples);
+  return samples;
+}
+
+export async function importSamples(assets) {
+  await writeSamples(decodeAssets(assets));
+}
+
+export async function importPortableSamples(assets) {
+  return writePortableSamples(decodeAssets(assets));
 }

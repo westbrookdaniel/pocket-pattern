@@ -1,3 +1,4 @@
+<nav class="console-editor-bar" aria-label="Console editor"></nav>
 <header class="console-header">
   <div class="console-width identity-row">
     <div class="wordmark"><i class="brand"></i>Pocket Pattern</div>
@@ -5,7 +6,7 @@
       <select id="project-switch" aria-label="Switch song"></select
       ><button id="song-history" aria-label="Song history">History</button
       ><button id="project-new">New song</button><button id="project-open">Open</button
-      ><button id="project-save">Save project</button><button id="bounce">Export WAV</button
+      ><button id="project-save">Save project</button><button id="exchange-components">Exchange components</button><button id="bounce">Export WAV</button
       ><input id="open-file" hidden type="file" accept=".json,.pocket,application/json" />
     </div>
   </div>
@@ -62,7 +63,7 @@
       <div><small>Selection</small><b id="selection-name"></b></div>
       <label>Transpose<input id="clip-transpose" type="number" min="-48" max="48" /></label
       ><label>Gain %<input id="clip-gain" type="number" min="0" max="100" /></label
-      ><button id="edit-riff">Edit riff</button
+      ><label>End gain %<input id="clip-gain-end" type="number" min="0" max="100" /></label><button id="edit-riff">Edit riff</button
       ><select id="region-action" aria-label="Region actions">
         <option value="">Region actions…</option>
         <option value="clone">Make independent</option>

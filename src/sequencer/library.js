@@ -1,5 +1,17 @@
 import { blankPattern, validPattern } from './pattern.js';
 const KEY = 'pocket-pattern.library.v1';
+let lastRead = null,
+  unsaved = false,
+  pending = 0,
+  latest = null;
+export const voiceLibraryUnsaved = () => unsaved || pending > 0;
+const recoveryKey = KEY + '.pending';
+globalThis.window?.addEventListener('pagehide', () => {
+  if (latest && voiceLibraryUnsaved())
+    try {
+      sessionStorage.setItem(recoveryKey, JSON.stringify({ base: lastRead, text: latest }));
+    } catch {}
+});
 const entry = (id, pattern = blankPattern()) => ({
   id,
   name: 'Pattern ' + id,
@@ -16,7 +28,9 @@ const validEntry = (e) =>
   );
 export function loadLibrary(legacy) {
   try {
-    const lib = JSON.parse(localStorage.getItem(KEY));
+    lastRead = localStorage.getItem(KEY);
+    const recovery = JSON.parse(sessionStorage.getItem(recoveryKey));
+    const lib = JSON.parse(recovery?.text ?? lastRead);
     if (
       lib &&
       Array.isArray(lib.entries) &&
@@ -25,18 +39,53 @@ export function loadLibrary(legacy) {
       Array.isArray(lib.deleted) &&
       lib.deleted.every(validEntry) &&
       Number.isSafeInteger(lib.next)
-    )
+    ) {
+      if (recovery) {
+        lastRead = recovery.base;
+        latest = recovery.text;
+        saveLibrary(lib, () => {
+          unsaved = true;
+        });
+      }
       return lib;
+    }
   } catch {}
   return { entries: [entry(1, legacy)], deleted: [], current: 1, next: 2 };
 }
-export function saveLibrary(lib) {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(lib));
-    return true;
-  } catch {
-    return false;
-  }
+export function saveLibrary(lib, onWarning) {
+  const text = JSON.stringify(lib);
+  latest = text;
+  const write = () => {
+    try {
+      const current = localStorage.getItem(KEY);
+      if (current !== lastRead && current !== text) {
+        unsaved = true;
+        onWarning(
+          'Voice patterns changed in another tab. Keep this pattern with Add to riff library before reloading.',
+        );
+        return;
+      }
+      localStorage.setItem(KEY, text);
+      lastRead = text;
+      if (latest === text) {
+        unsaved = false;
+        sessionStorage.removeItem(recoveryKey);
+      }
+    } catch {
+      unsaved = true;
+      onWarning('Browser storage is unavailable. Keep your pattern as a project file.');
+    }
+  };
+  if (globalThis.navigator?.locks) {
+    pending++;
+    navigator.locks
+      .request(KEY, write)
+      .catch(() => {
+        unsaved = true;
+        onWarning('Voice patterns could not be saved.');
+      })
+      .finally(() => pending--);
+  } else write();
 }
 export const currentEntry = (lib) => lib.entries.find((e) => e.id === lib.current);
 export function newEntry(lib) {

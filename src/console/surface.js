@@ -144,7 +144,48 @@ export function surface() {
       apply(values);
     };
     popup.append(h, f);
-    menu = { form: true };
+    let character = 0;
+    const alphabet = ' ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    menu = {
+      form: true,
+      confirm() {
+        const i = inputs.indexOf(document.activeElement);
+        if (i >= 0 && i < inputs.length - 1) inputs[i + 1].focus();
+        else f.requestSubmit();
+      },
+      move(dx, dy) {
+        const i = inputs.indexOf(document.activeElement);
+        if (dy) {
+          [...inputs, ok][
+            Math.max(0, Math.min(inputs.length, (i < 0 ? inputs.length : i) + dy))
+          ].focus();
+          character = 0;
+          return;
+        }
+        if (i < 0) return;
+        const el = inputs[i];
+        if (el.type === 'number') {
+          if (dx > 0) el.stepUp();
+          else el.stepDown();
+        } else {
+          character = Math.min(el.selectionStart ?? 0, el.maxLength - 1);
+          const index = alphabet.indexOf(el.value[character] ?? ' ');
+          el.setRangeText(
+            alphabet[(index + dx + alphabet.length) % alphabet.length],
+            character,
+            Math.min(character + 1, el.value.length),
+            'select',
+          );
+        }
+      },
+      cursor(delta) {
+        const el = document.activeElement;
+        if (el?.type === 'text') {
+          const at = Math.max(0, Math.min(el.value.length, (el.selectionStart ?? 0) + delta));
+          el.setSelectionRange(at, at);
+        }
+      },
+    };
     inputs[0]?.focus();
     inputs[0]?.select();
   }

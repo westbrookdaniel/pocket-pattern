@@ -1,6 +1,8 @@
 import { validSong, emptySong } from './project.js';
 import { demoSong, factoryRiffs, consoleDemo } from './factory.js';
 
+import { mergeLibrary } from './library-merge.js';
+
 const key = 'pocket-studio.library.v1';
 function entry(song) {
   return { song, past: [], future: [] };
@@ -31,20 +33,76 @@ function initial(storage) {
 export function session(storage, onWarning) {
   const lib = initial(storage);
   const current = () => lib.songs.find((e) => e.song.id === lib.current);
+  const snapshot = () => ({
+    version: 1,
+    current: lib.current,
+    songs: lib.songs.map((e) => e.song),
+    deleted: lib.deleted.map((e) => e.song),
+  });
+  let baseline = snapshot(),
+    pending = 0,
+    firstPending = null;
+  try {
+    if (storage && !storage.getItem(key)) storage.setItem(key, JSON.stringify(baseline));
+  } catch {}
   function save() {
+    const base = baseline,
+      next = snapshot();
+    baseline = next;
+    if (!pending) firstPending = base;
+    const persist = () => {
+      try {
+        const remote = JSON.parse(storage.getItem(key)) ?? base;
+        const { library, conflict } = mergeLibrary(base, next, remote);
+        storage.setItem(key, JSON.stringify(library));
+        if (baseline === next) {
+          const known = new Map([...lib.songs, ...lib.deleted].map((e) => [e.song.id, e]));
+          for (const group of ['songs', 'deleted'])
+            lib[group] = library[group].map((song) => {
+              const e = known.get(song.id);
+              if (e && JSON.stringify(song) === JSON.stringify(e.song)) return e;
+              return entry(song);
+            });
+          lib.current = library.current;
+          baseline = library;
+        }
+        if (conflict) onWarning('Another tab edited this song. Both versions are in song memory.');
+      } catch {
+        onWarning('Local storage is full or unavailable. Save the project file to keep your work.');
+      }
+    };
+    if (globalThis.navigator?.locks && globalThis.window) {
+      pending++;
+      navigator.locks
+        .request(key, persist)
+        .catch(() => onWarning('Could not save the library. Export your project.'))
+        .finally(() => pending--);
+    } else persist();
+  }
+  // A navigation can run before a queued Web Lock. Keep the tab’s base and final edit for replay.
+  if (globalThis.window) {
+    const recoveryKey = key + '.pending';
+    window.addEventListener('pagehide', () => {
+      if (pending)
+        try {
+          sessionStorage.setItem(
+            recoveryKey,
+            JSON.stringify({ base: firstPending, next: baseline }),
+          );
+        } catch {}
+    });
     try {
-      storage.setItem(
-        key,
-        JSON.stringify({
-          version: 1,
-          current: lib.current,
-          songs: lib.songs.map((e) => e.song),
-          deleted: lib.deleted.map((e) => e.song),
-        }),
-      );
-    } catch {
-      onWarning('Local storage is full or unavailable. Save the project file to keep your work.');
-    }
+      const recovery = JSON.parse(sessionStorage.getItem(recoveryKey));
+      if (recovery) {
+        const { library, conflict } = mergeLibrary(recovery.base, recovery.next, baseline);
+        lib.songs = library.songs.map(entry);
+        lib.deleted = library.deleted.map(entry);
+        lib.current = library.current;
+        save();
+        sessionStorage.removeItem(recoveryKey);
+        if (conflict) onWarning('Recovered a separate copy of the edits made before reloading.');
+      }
+    } catch {}
   }
   function commit(label, next) {
     if (!validSong(next))
@@ -123,6 +181,19 @@ export function session(storage, onWarning) {
     },
     get deleted() {
       return lib.deleted.map((e) => e.song);
+    },
+    saving: () => pending > 0,
+    songVersions() {
+      const local = [...lib.songs, ...lib.deleted].flatMap((e) => [
+        e.song,
+        ...e.past.map((p) => p.song),
+        ...e.future.map((p) => p.song),
+      ]);
+      try {
+        const remote = JSON.parse(storage?.getItem(key));
+        if (remote) local.push(...remote.songs, ...remote.deleted);
+      } catch {}
+      return local;
     },
     change,
     replace,

@@ -1,3 +1,4 @@
+import { placedNote, cropRamps } from './bake-note.js';
 import { uid, placeClip } from './project.js';
 const source = (s, id) => s.riffs.find((r) => r.id === id);
 export function cloneRegion(s, laneId, id) {
@@ -17,10 +18,16 @@ export function splitRegion(s, laneId, id, at) {
   const right = { ...r, id: uid(), name: r.name.slice(0, 90) + ' B', bars: r.bars - at, notes: [] };
   const step = at * 16;
   for (const n of r.notes) {
-    if (n.step < step) left.notes.push({ ...n, length: Math.min(n.length, step - n.step) });
+    if (n.step < step)
+      left.notes.push({
+        ...n,
+        ...cropRamps(n, 0, Math.min(1, (step - n.step) / n.length)),
+        length: Math.min(n.length, step - n.step),
+      });
     if (n.step + n.length > step)
       right.notes.push({
         ...n,
+        ...cropRamps(n, Math.max(0, (step - n.step) / n.length), 1),
         step: Math.max(0, n.step - step),
         length: n.step + n.length - Math.max(step, n.step),
       });
@@ -29,6 +36,11 @@ export function splitRegion(s, laneId, id, at) {
   clip.riff = left.id;
   const c = placeClip(s, laneId, right.id, clip.bar + at);
   c.gain = clip.gain;
+  if (clip.gainEnd !== undefined) {
+    c.gainEnd = clip.gainEnd;
+    clip.gainEnd = clip.gain + ((clip.gainEnd - clip.gain) * at) / r.bars;
+    c.gain = clip.gainEnd;
+  }
   c.transpose = clip.transpose;
 }
 export function joinNext(s, laneId, id) {
@@ -41,13 +53,7 @@ export function joinNext(s, laneId, id) {
     throw Error('Join needs an adjacent region on the same channel.');
   const next = source(s, b.riff);
   if (r.bars + next.bars > 16) throw Error('A riff can span up to 16 bars.');
-  const notes = (riff, c, at) =>
-    riff.notes.map((n) => ({
-      ...n,
-      step: at + n.step,
-      velocity: n.velocity * c.gain,
-      pitch: n.instrument === 'Drums' ? n.pitch : Math.max(0, Math.min(127, n.pitch + c.transpose)),
-    }));
+  const notes = (riff, c, at) => riff.notes.map((n) => placedNote(n, riff, c, at));
   const joined = {
     ...r,
     id: uid(),
@@ -56,9 +62,11 @@ export function joinNext(s, laneId, id) {
     channels: Math.max(r.channels ?? 1, next.channels ?? 1),
     notes: [...notes(r, a, 0), ...notes(next, b, r.bars * 16)],
   };
+  delete joined.amChannels;
   s.riffs.push(joined);
   a.riff = joined.id;
   a.gain = 1;
+  delete a.gainEnd;
   a.transpose = 0;
   lane.clips.splice(i + 1, 1);
 }

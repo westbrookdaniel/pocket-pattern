@@ -32,6 +32,7 @@ export function pasteArea(s, items, laneIndex, start) {
     if (!target) throw Error('Add channels for the copied selection first.');
     const c = placeClip(s, target.id, source.riff, start + source.bar);
     c.gain = source.gain;
+    if (source.gainEnd !== undefined) c.gainEnd = source.gainEnd;
     c.transpose = source.transpose;
   }
 }

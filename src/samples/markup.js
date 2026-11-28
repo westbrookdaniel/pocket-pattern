@@ -6,6 +6,7 @@ export const markup = `
       <button class="key" data-sample="import" type="button">Import audio</button>
       <button class="key" data-sample="record" type="button">Record sample</button>
       <button class="key" data-sample="cancel" type="button" hidden>Cancel recording</button>
+      <button class="key" data-sample="purge" type="button">Purge unused samples</button>
     </div>
   </header>
   <p class="sample-empty" data-sample="empty">Import audio or record a sample up to 30 seconds.</p>
@@ -13,6 +14,12 @@ export const markup = `
     <div class="sample-fields">
       <label>Sample <select data-sample="list" aria-label="Sample"></select></label>
       <label>Name <input data-sample="name" type="text" maxlength="80" /></label>
+    </div>
+    <div class="sample-actions sample-management">
+      <button class="key" data-sample="keep" type="button">Keep with song</button>
+      <button class="key" data-sample="delete" type="button">Delete sample</button>
+      <label>Sample rate <select data-sample="rate" aria-label="Sample rate"></select></label>
+      <button class="key" data-sample="convert" type="button">Convert</button>
     </div>
     <div class="sample-display">
       <div class="sample-wave-label"><span>Source waveform</span><span data-sample="length"></span></div>
@@ -69,4 +76,11 @@ export const markup = `
     </details>
   </div>
   <p class="sample-status" data-sample="status" role="status"></p>
+  <dialog class="sample-confirm" data-sample="confirm" aria-label="Remove samples">
+    <p data-sample="confirm-text"></p>
+    <form method="dialog" class="sample-actions">
+      <button class="key" value="cancel" autofocus>Cancel</button>
+      <button class="key" value="remove">Remove</button>
+    </form>
+  </dialog>
 `;

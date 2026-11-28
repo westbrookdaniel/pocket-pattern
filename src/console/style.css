@@ -217,3 +217,106 @@ body.ps-mode {
   background: #131d1f;
   border: 1px solid #64777a;
 }
+
+.console-editor-bar {
+  display: none;
+}
+body.console-editor {
+  background: repeating-linear-gradient(164deg, #071824 0, #071824 2px, #0a202b 3px, #071824 8px);
+  min-height: 100dvh;
+}
+.console-editor > .console-header {
+  display: none;
+}
+.console-editor .console-editor-bar {
+  display: block;
+  position: relative;
+  width: min(100%, 820px);
+  margin: auto;
+  padding: 0;
+  background: #0a1720;
+}
+.console-editor-bar canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.console-editor-bar button {
+  position: absolute;
+  top: 12%;
+  height: 52%;
+  opacity: 0;
+  border: 0;
+  min-width: 0;
+  cursor: pointer;
+  background: transparent;
+}
+.console-editor-bar button:focus-visible {
+  opacity: 1;
+  outline: 2px solid #83e64a;
+}
+.console-editor .console-editor-bar ~ :is(#studio-pages, #machine) {
+  width: min(100%, 820px);
+  margin-inline: auto;
+  box-sizing: border-box;
+}
+.console-editor :is(#video-view, #mixer-view, .take) button {
+  color: #e3f3ef;
+  background: linear-gradient(#445861, #25343a);
+  border: 1px solid;
+  border-color: #798d94 #11191d #0b1116 #6b8086;
+  border-radius: 3px;
+  padding: 4px 8px;
+  min-height: 26px;
+}
+.console-editor button:active {
+  filter: brightness(0.85);
+}
+.console-editor #studio-pages,
+.console-editor #machine {
+  color: #eef0e3;
+  background: #17252d;
+}
+.console-editor #machine .instrument {
+  padding-top: 8px;
+}
+.console-editor #machine .topbar {
+  background: #1d2d36;
+}
+.chase-controls fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  min-width: 0;
+  padding: 8px;
+  margin: 4px 0;
+  border: 1px solid #536774;
+}
+.chase-controls fieldset label {
+  flex: 1 1 90px;
+  min-width: 0;
+}
+.chase-controls fieldset :is(select, input) {
+  width: 100%;
+  max-width: 160px;
+}
+.console-editor #machine .masthead {
+  background: #26343a;
+  border-bottom: 1px solid #5c6e70;
+}
+.console-editor #machine .masthead h1 {
+  font:
+    600 13px Tahoma,
+    sans-serif;
+  color: #dae1d9;
+}
+.console-editor #machine .masthead h1 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+.console-editor #machine .masthead .library-tools {
+  margin-left: auto;
+}

@@ -16,7 +16,17 @@ export function writePerformance(song, hits) {
         const start = Math.max(step, hit.start),
           end = Math.min(step + n.length, hit.end);
         if (end <= start) continue;
-        notes.push({ ...n, channel: 0, step: start, length: end - start });
+        notes.push({
+          ...n,
+          velocity: n.velocity * (hit.volume ?? 1),
+          pitch:
+            n.instrument === 'Drums'
+              ? n.pitch
+              : Math.min(127, Math.max(0, n.pitch + 12 * (hit.octave ?? 0))),
+          channel: 0,
+          step: start,
+          length: end - start,
+        });
       }
     }
   }

@@ -1,16 +1,34 @@
 import { EFFECTS } from '../samples/effects.js';
+import { SAMPLE_RATES } from '../samples/model.js';
 export function sampleControls({ s, api, menu, value, say, go, advanced }) {
-  function samplesMenu() {
+  function removeSamples(purge) {
+    const plan = api.sample.removalPlan(purge);
+    if (!plan.ids.length) return say(plan.message);
+    menu(plan.message, [
+      ['Cancel', () => {}],
+      ['Remove', () => api.sample.remove(plan)],
+    ]);
+  }
+  function convertSample() {
+    const current = api.sample.snapshot()?.current;
+    const rates = SAMPLE_RATES.filter((rate) => rate < current?.rate);
+    if (!rates.length) return say('No lower sample rate is available.');
     menu(
-      'Loaded samples',
-      api.samples().map((a) => [
+      'Convert sample rate',
+      rates.map((rate) => [rate + ' Hz', () => api.sample.convert(rate)]),
+    );
+  }
+  function samplesMenu() {
+    menu('Loaded samples', [
+      ['Purge unused samples', () => removeSamples(true)],
+      ...api.samples().map((a) => [
         a.name,
         async () => {
           go('Samples');
           await api.sample.refresh(a.id);
         },
       ]),
-    );
+    ]);
   }
   const ctl = (id) => api.sample.control(id);
   function sampleField(label) {
@@ -46,6 +64,11 @@ export function sampleControls({ s, api, menu, value, say, go, advanced }) {
         .filter(([, id]) => !ctl(id).disabled)
         .map(([name, id]) => [name, () => ctl(id).click()]),
       ['Effects', effectsMenu],
+      ['Convert sample rate', convertSample],
+      ['Delete sample', () => removeSamples(false)],
+      ...(ctl('keep').disabled || ctl('keep').hidden
+        ? []
+        : [['Keep with song', () => ctl('keep').click()]]),
       ['Import audio', () => ctl('import').click()],
       ['Record sample', () => ctl('record').click()],
       ['Envelope / ADSR', () => advanced('Samples')],
@@ -72,6 +95,7 @@ export function sampleControls({ s, api, menu, value, say, go, advanced }) {
     menu('CD player', [
       ['Insert audio file', () => cd.file.click()],
       ['Play / pause', () => cd.toggle()],
+      ['Stop source', () => cd.stop()],
       ['Rewind', () => cd.seek(-5)],
       ['Forward', () => cd.seek(5)],
       ['Mark sample start', () => cd.mark.click()],
@@ -93,7 +117,7 @@ export function sampleControls({ s, api, menu, value, say, go, advanced }) {
         () =>
           menu(
             'Sample quality',
-            [44100, 22050, 11025].map((h) => [h + ' Hz', () => (cd.rate.value = h)]),
+            SAMPLE_RATES.map((h) => [h + ' Hz', () => (cd.rate.value = h)]),
           ),
       ],
       ['Sample to memory', () => cd.capture.click()],

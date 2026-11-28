@@ -1,4 +1,4 @@
-const FRAMES_PER_CHUNK = 65_536;
+export const WAV_CHUNK_FRAMES = 65_536;
 const BYTES_PER_FRAME = 4;
 
 function writeText(view, offset, text) {
@@ -10,9 +10,10 @@ function toPcm(value) {
   return Math.round(sample * (sample < 0 ? 32768 : 32767));
 }
 
-export function encodeWav(buffer) {
-  const { length, sampleRate } = buffer;
+export function wavHeader(length, sampleRate) {
   const dataSize = length * BYTES_PER_FRAME;
+  if (dataSize + 36 > 0xffffffff)
+    throw new Error('This song exceeds the stereo WAV file size limit.');
   const header = new DataView(new ArrayBuffer(44));
   writeText(header, 0, 'RIFF');
   header.setUint32(4, dataSize + 36, true);
@@ -27,18 +28,26 @@ export function encodeWav(buffer) {
   header.setUint16(34, 16, true);
   writeText(header, 36, 'data');
   header.setUint32(40, dataSize, true);
+  return new Uint8Array(header.buffer);
+}
 
+export function* wavChunks(buffer, offset = 0, length = buffer.length - offset) {
   const left = buffer.getChannelData(0);
   const right = buffer.getChannelData(1);
-  const chunk = new DataView(new ArrayBuffer(FRAMES_PER_CHUNK * BYTES_PER_FRAME));
-  const chunks = [header.buffer];
-  for (let first = 0; first < length; first += FRAMES_PER_CHUNK) {
-    const frames = Math.min(length - first, FRAMES_PER_CHUNK);
+  const chunk = new DataView(new ArrayBuffer(WAV_CHUNK_FRAMES * BYTES_PER_FRAME));
+  for (let first = 0; first < length; first += WAV_CHUNK_FRAMES) {
+    const frames = Math.min(length - first, WAV_CHUNK_FRAMES);
     for (let i = 0; i < frames; i++) {
-      chunk.setInt16(i * BYTES_PER_FRAME, toPcm(left[first + i]), true);
-      chunk.setInt16(i * BYTES_PER_FRAME + 2, toPcm(right[first + i]), true);
+      const sample = offset + first + i;
+      chunk.setInt16(i * BYTES_PER_FRAME, toPcm(left[sample]), true);
+      chunk.setInt16(i * BYTES_PER_FRAME + 2, toPcm(right[sample]), true);
     }
-    chunks.push(new Blob([new Uint8Array(chunk.buffer, 0, frames * BYTES_PER_FRAME)]));
+    yield new Uint8Array(chunk.buffer, 0, frames * BYTES_PER_FRAME);
   }
+}
+
+export function encodeWav(buffer) {
+  const chunks = [wavHeader(buffer.length, buffer.sampleRate)];
+  for (const chunk of wavChunks(buffer)) chunks.push(new Blob([chunk]));
   return new Blob(chunks, { type: 'audio/wav' });
 }

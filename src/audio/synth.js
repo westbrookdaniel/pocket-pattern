@@ -4,11 +4,26 @@ export function routeVoice(ctx, source, destination, note = {}, time = 0, durati
     offset = note.offset ?? 0,
     total = note.fullDuration ?? duration;
   let tail = source;
-  if (note.levelCurve) {
+  for (const curve of [note.levelCurve, note.regionCurve, ...(note.gainCurves ?? [])]) {
+    if (!curve) continue;
     const gain = ctx.createGain();
-    scheduleCurve(gain.gain, note.levelCurve, time, duration, offset, total);
+    scheduleCurve(gain.gain, curve, time, duration, offset, total);
     tail.connect(gain);
     nodes.push(gain);
+    tail = gain;
+  }
+  if (note.am?.depth > 0) {
+    const gain = ctx.createGain();
+    const oscillator = ctx.createOscillator();
+    const depth = ctx.createGain();
+    oscillator.frequency.value = note.am.rate;
+    depth.gain.value = note.am.depth / 2;
+    gain.gain.value = 1 - depth.gain.value;
+    oscillator.connect(depth).connect(gain.gain);
+    oscillator.start(time);
+    oscillator.stop(time + duration + 5.1);
+    tail.connect(gain);
+    nodes.push(gain, depth, oscillator);
     tail = gain;
   }
   if (note.pan || note.panCurve) {
@@ -105,7 +120,10 @@ export function makeSynth(ctx, destination = ctx.destination) {
       source.disconnect();
       filter?.disconnect();
       gain.disconnect();
-      routing.forEach((node) => node.disconnect());
+      routing.forEach((node) => {
+        node.stop?.();
+        node.disconnect();
+      });
       vibrato?.oscillator.disconnect();
       vibrato?.depth.disconnect();
       active.delete(stop);

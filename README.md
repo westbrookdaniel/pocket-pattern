@@ -41,12 +41,16 @@ Open [localhost:4178](http://localhost:4178). The server binds to loopback. Use 
 | Song | Layer reusable riffs across up to 24 channels and 999 bars. Choose a riff and click an empty bar, or move it by dragging. Duplicate, transpose, adjust gain, clone an independent version, split a multi-bar region or join its neighbour. World view shows the whole song and supports copying rectangular channel/bar selections. |
 | Riff | Draw polyphonic notes on sixteenth steps, drag a note to move it, edit length, velocity, pan, repeats, mute, bend and vibrato, or sing a replacement bar. Edits follow the riff wherever it appears. |
 | Samples | Import or record mono/stereo audio. Select a waveform range, zoom, cut, copy, paste, mix, trim, reverse, normalize, pitch, set a loop point and ADSR, or process the selection with a filter or effect. Source player lets you audition a longer local file and copy up to 30 seconds at a selected rate. |
-| Mixer | Change channel level, stereo pan, filter, echo and reverb. Mute or solo individual channels. Write volume, pan or cutoff points at bar boundaries; the renderer interpolates between them. The conductor sets song tempo and transposition by bar. |
-| Video | Place timed scenes on four visual layers and add camera and tint cues. Choose text, particle, tunnel, terrain, orbit or wireframe scenes, generate cues from the arrangement, and preview them with the song. |
+| Mixer | Change channel level, stereo pan, filter, echo and reverb. Mute or solo individual channels. Write volume, pan or cutoff points at bar boundaries; the renderer interpolates between them. The four master channels control volume, reverb, tempo ramps and key changes. |
+| Video | Place timed scenes on four visual layers and add camera, DVE, kaleidoscope and video-clip cues. Choose text, particle, tunnel, terrain, orbit or wireframe scenes, generate cues from the arrangement, and preview them with the song. |
 | Jam | Four local players can trigger overlapping riff loops with pointer, keyboard or controller. Pad assignments persist per song. Record a performance and keep it as editable channel regions. |
 | Voice | Beatbox drums or sing lead/bass, review the tempo and detected notes, then send the result to the riff library. |
 
-The header switches between locally saved songs. **History** restores edits from the current visit and recovers deleted songs. **Save project** bundles the arrangement, note edits, mix, jam assignments, video cues and referenced sample audio in a portable file. **Export WAV** renders stereo 44.1 kHz, 16-bit audio, including effects and automation, for songs up to eight minutes.
+The header switches between locally saved songs. **History** restores edits from the current visit and recovers deleted songs. **Save project** bundles the arrangement, note edits, mix, jam assignments, video cues and project-owned or referenced sample audio in a portable file. **Export WAV** renders stereo 44.1 kHz, 16-bit audio, including effects and automation, for the full 999-bar arrangement. Compatible browsers also offer **Stream WAV to disk**.
+
+Use **Screen menu → Browse styles** to audition genre riffs. In the riff editor, **Real-time recording** captures Cross or the X key against the looping riff. Release to set the length and press Start or Space to keep. In step entry, hold Cross and move right to extend a note. **AM channel** adds a silent modulation channel for the selected carrier. **Note parameters** includes effects and a programmable repeat pattern.
+
+**Video parameters** creates reusable chases with object keyframes, musical or controller triggers and playback direction. **Load and save** offers local memory slots, selective component exchange and an ordered Jukebox. The Jam player menu saves and loads individual player templates. Keep a performance in a new song when the arrangement is full.
 
 ## Voice recording
 
@@ -89,6 +93,10 @@ node tools/train.js /path/to/AVP_Dataset/Personal
 ```
 
 The trainer uses the 20 non-discarded personal-subset participants numbered 1–22. The bundled centroids were fitted on 3,317 annotated hits. The five eligible participants above 22 are evaluated separately. On their five improvisations, the detector proposed 396 hits against 376 reference hits. The factory model matched 220 with the correct class within 50 ms (event F1 0.57). With up to 20 detected examples per class from each performer's separate isolated recordings, it matched 267 (F1 0.69). These measurements precede grid quantization. Expect to correct some hits. Free-tempo recognition assumes a reasonably steady pulse. Sustained humming can merge repeated notes, so articulate each new note.
+
+For a single placement of a shared riff, select its bar on Song track and choose **Re-record this occurrence**. The count-in leads into the selected bar with samples, the other instruments and the current tempo map. Keeping the take makes that placement independent. The riff editor also retains **Re-record this bar** for editing every use of a riff.
+
+To evaluate a set of labeled mono PCM WAV takes through the recorder’s actual tempo and grid code, run `node tools/verify-voice.js manifest.json`. Each JSON array entry contains `file` (relative to the manifest), `track`, `bars`, intended `bpm`, `downbeat` in seconds, and `notes` with zero-based sixteenth `step`, MIDI `pitch` and sixteenth `length`. For Bass, label the intended bass output pitch. The report measures tempo and downbeat error and counts insertions and deletions needed on the resulting grid.
 
 ## Module contracts
 

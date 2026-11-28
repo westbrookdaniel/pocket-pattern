@@ -1,3 +1,4 @@
+import { masterLanes } from './master-controls.js';
 import { parameterBank } from './envelopes.js';
 import { MAX_SONG_BARS } from '../studio/project.js';
 import { box, bevel, clamp, cursor, digits, scroll, text, tile } from './paint.js';
@@ -34,7 +35,7 @@ export function trackScreen(ui, video = false) {
     height = 198;
   const row = video ? s.videoLane : s.lane,
     bar = s.bar;
-  const firstRow = video ? 0 : keepVisible(s.firstLane, row, rows, laneCount);
+  const firstRow = video ? 0 : keepVisible(s.firstLane, row, rows, s.world ? 24 : 28);
   const firstBar = keepVisible(s.firstBar, bar, cols, maxBars);
   s.firstBar = firstBar;
   if (!video) s.firstLane = firstRow;
@@ -50,10 +51,20 @@ export function trackScreen(ui, video = false) {
       box(g, 28, y + 1, 39, 5, video ? '#a52526' : '#194dc0');
       box(g, 29, y + 2, 18, 2, '#050d20');
       box(g, 28, y + 7, 39, h - 9, '#202125');
-      text(g, video && j >= 4 ? ['◉', '◈', '', ''][j - 4] : digits(lane + 1, 2), 28, y + 8, 14);
+      text(
+        g,
+        video && j >= 4
+          ? ['◉', '◈', '✺', '▶'][j - 4]
+          : lane >= 24
+            ? ['VOL', 'REV', 'BPM', 'KEY'][lane - 24]
+            : digits(lane + 1, 2),
+        28,
+        y + 8,
+        14,
+      );
       text(g, '➜', 54, y + 8, 13, lane === row ? '#48eb26' : '#6b6c71');
     } else text(g, digits(lane + 1, 2), 32, y, 7);
-    if (!video || j < 6)
+    if (!video || j < 8)
       hit(27, y, 41, h, 'Channel ' + (lane + 1), () => ui.trackClick(lane, bar, false));
     for (let k = 0; k < cols; k++) {
       const b = firstBar + k,
@@ -76,15 +87,22 @@ export function trackScreen(ui, video = false) {
       box(g, x + w - 1, y + h - 2, 1, 2, '#000b18');
       box(g, x, y + h - 1, w, 1, '#00081355');
       if (video) {
-        if (j >= 6) {
-          bevel(g, x + 1, y + 1, w - 3, h - 3, '#112026', false);
-          continue;
-        }
         const cue = song.visuals.find((c) => (c.layer ?? 0) === j && c.bar === b);
         if (cue) {
           tile(g, x, y, w, h, 'Bass', false);
           box(g, x + 3, y + 4, 10, 10, '#e0e6e1');
           box(g, x + 4, y + 5, 8, 8, '#474a52');
+        }
+      } else if (lane >= 24) {
+        const key = ['volume', 'reverb', 'bpm', 'mode'][lane - 24];
+        const m = song.master?.findLast(
+          (m) =>
+            m.bar <= b && (m[key] !== undefined || (key === 'mode' && m.transpose !== undefined)),
+        );
+        if (m && (m.bar === b || b < (m[key]?.endBar ?? m.tempoRamp?.endBar ?? 0))) {
+          bevel(g, x + 1, y + 2, w - 2, h - 4, '#375447');
+          if (b === m.bar)
+            text(g, key === 'bpm' ? String(m.bpm) : '◆', x + 2, y + 4, 9, '#d2ff92', w - 3);
         }
       } else {
         const cell = trackLayout(song)[lane]?.[b];
@@ -100,15 +118,26 @@ export function trackScreen(ui, video = false) {
             cell.r.color,
           );
       }
-      hit(x, y, w, h, (video ? 'Cue' : 'Track') + ' ' + (lane + 1) + ', bar ' + (b + 1), () =>
-        ui.trackClick(lane, b, true),
+      hit(
+        x,
+        y,
+        w,
+        h,
+        (video
+          ? 'Cue ' + (lane + 1)
+          : lane >= 24
+            ? masterLanes[lane - 24]
+            : 'Track ' + (lane + 1)) +
+          ', bar ' +
+          (b + 1),
+        () => ui.trackClick(lane, b, true),
       );
     }
   }
   const x = left + Math.round((bar - firstBar) * cw),
     y = top + Math.round((row - firstRow) * rh);
   cursor(g, x, y, Math.round(cw), Math.round(rh));
-  if (s.anchor && !video) {
+  if (s.anchor) {
     const { lane, bar: b } = s.anchor;
     const a = clamp(left + (b - firstBar) * cw, left, left + width),
       z = clamp(top + (lane - firstRow) * rh, top, top + height);
@@ -132,12 +161,12 @@ export function trackScreen(ui, video = false) {
   }
   const length = Math.max(50, song.bars, firstBar + cols);
   scroll(g, left, 318, width, 9, false, firstBar, length, cols);
-  scroll(g, 448, 106, 8, 198, true, firstRow, video ? 6 : 24, rows);
+  scroll(g, 448, 106, 8, 198, true, firstRow, video ? 8 : s.world ? 24 : 28, rows);
   hit(left, 317, width, 11, 'Scroll song horizontally', (_, p) =>
     ui.goBar(Math.round(((p.x - left) / width) * (length - 1))),
   );
   hit(447, 105, 10, 199, 'Scroll channels', (_, p) =>
-    ui.goLane(Math.floor(((p.y - 105) / 199) * (video ? 6 : 24))),
+    ui.goLane(Math.floor(((p.y - 105) / 199) * (video ? 8 : s.world ? 24 : 28))),
   );
   if (video) {
     bevel(g, 278, 223, 165, 89, '#24343d');

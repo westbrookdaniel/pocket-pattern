@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
 export async function checkConsole(page) {
   const click = (n) => page.getByRole('button', { name: n, exact: true }).click(),
     press = (k) => page.keyboard.press(k);
   const song = () =>
-    page.evaluate(() => {
+    page.evaluate(async () => {
+      await navigator.locks.request('pocket-studio.library.v1', () => {});
       const l = JSON.parse(localStorage.getItem('pocket-studio.library.v1'));
       return l.songs.find((q) => q.id === l.current);
     });
@@ -49,6 +51,30 @@ export async function checkConsole(page) {
   await page.waitForFunction(
     () => Number(document.querySelector('[data-sample=trim-start]').value) > 0,
   );
+  await click('CD player');
+  await press('Escape');
+  await page
+    .locator('input[aria-label="Source audio file"]')
+    .setInputFiles(fileURLToPath(new URL('../src/audio/example.wav', import.meta.url)));
+  const ownBefore = (await song()).sampleIds?.length ?? 0;
+  await click('Sample source');
+  await page.waitForFunction(
+    () => document.querySelector('.source-player audio').currentTime > 0.08,
+  );
+  await click('Stop source');
+  await page.getByText('Selection copied to the sample bank.').waitFor({ state: 'attached' });
+  const sampled = (await song()).sampleIds;
+  assert.equal(sampled.length, ownBefore + 1);
+  await click('Options');
+  await click('Edit sample');
+  await click(await page.locator('[data-sample=name]').inputValue());
+  await click('Screen menu');
+  await click('Convert sample rate');
+  await click('22050 Hz');
+  await page.waitForFunction(
+    () => document.querySelector('[data-sample=rate]').options[0].value === '22050',
+  );
+  assert.equal(await page.locator('[data-sample=list]').inputValue(), sampled.at(-1));
   await click('Music jam');
   // Emulate the standard mapping so holds and latches are testable without hardware.
   await page.evaluate(() => {
@@ -109,6 +135,7 @@ export async function checkConsole(page) {
   fixture.visuals = [];
   delete fixture.jam;
   delete fixture.jamMelody;
+  delete fixture.sampleIds;
   const n = {
     step: 0,
     length: 8,
@@ -140,15 +167,11 @@ export async function checkConsole(page) {
     },
   ];
   fixture.lanes[0].clips = [{ id: 'clip', bar: 0, riff: 'a', gain: 1, transpose: 0 }];
-  await page
-    .locator('#open-file')
-    .setInputFiles({
-      name: 'check.pocket',
-      mimeType: 'application/json',
-      buffer: Buffer.from(
-        JSON.stringify({ format: 'pocket-studio/1', song: fixture, samples: [] }),
-      ),
-    });
+  await page.locator('#open-file').setInputFiles({
+    name: 'check.pocket',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ format: 'pocket-studio/1', song: fixture, samples: [] })),
+  });
   await page.waitForFunction(
     () => document.querySelector('#song-name').value === 'Envelope export',
   );

@@ -1,3 +1,14 @@
+import { videoClipboard } from './video-clipboard.js';
+import { styleNames, styleRiffs } from '../studio/style-disc.js';
+import { masterControls } from './master-controls.js';
+import { editorController } from './editor-controller.js';
+import { editorHeader } from './editor-header.js';
+import { fileActions, memorySlots } from './library-actions.js';
+import { riffRecorder } from './record-riff.js';
+import { jamMenu } from './jam-menu.js';
+import { noteMenu } from './note-menu.js';
+import { rotatePlayers } from '../studio/jam-settings.js';
+import { joinArea } from '../studio/area-join.js';
 import { curves } from '../audio/expression.js';
 import { defaultPoints, envelopeScreen } from './envelopes.js';
 import { surface } from './surface.js';
@@ -92,6 +103,44 @@ export function consolePlayer(api) {
     go,
     advanced,
   });
+  const recorder = riffRecorder({ api, riff, note: () => pitchNote(s.pitch), edit, say });
+  const masterMenu = masterControls({
+    s,
+    model,
+    edit,
+    menu,
+    form: (name, fields, fn) => surfaceUI.form(name, fields, run(fn)),
+  });
+  const fileOps = fileActions({ api, s, go, menu, say, fileList });
+  let heldNote;
+  const { videoArea, pasteVideo, hasVideo } = videoClipboard({ s, model, edit, say, menu });
+  const assignments = jamMenu({ api, s, edit, menu, model, value, form: surfaceUI.form, run });
+  const { noteOptions, amRouting } = noteMenu({
+    s,
+    riff,
+    note,
+    noteIndex,
+    edit,
+    say,
+    menu,
+    value,
+    ensure,
+    chooseChannel: (i) => ui.chooseChannel(i),
+  });
+  function pressNote() {
+    if (recorder.active()) return recorder.press();
+    if (s.page !== 'Riff' || surfaceUI.menu) return confirm();
+    noteClick(s.pitch, s.step);
+    heldNote = note() ? { id: riff().id, idx: noteIndex(riff()), step: note().step } : null;
+  }
+  function releaseNote() {
+    recorder.release();
+    if (heldNote && heldNote.length) {
+      const { id, idx, length } = heldNote;
+      edit('extend note', (p) => (p.riffs.find((r) => r.id === id).notes[idx].length = length));
+    }
+    heldNote = null;
+  }
   function run(fn) {
     return (...args) => {
       try {
@@ -132,16 +181,21 @@ export function consolePlayer(api) {
       song.lanes.push(makeLane('Channel ' + digits(song.lanes.length + 1, 2)));
   }
   function moveTo(lane, bar) {
-    if (s.page === 'Video') s.videoLane = clamp(lane, 0, 5);
-    else s.lane = clamp(lane, 0, laneCount - 1);
+    if (s.page === 'Video') s.videoLane = clamp(lane, 0, 7);
+    else s.lane = clamp(lane, 0, s.page === 'Song' && !s.world ? 27 : laneCount - 1);
     s.bar = clamp(bar, 0, maxBars - 1);
     hover = '';
     draw();
   }
   function go(mode) {
+    if (s.page === 'Jam' && mode !== 'Jam' && api.jam.isRecording())
+      return say('Keep or discard the Jam recording first.');
+    if (recorder.active()) recorder.finish();
+    else recorder.cancel();
     surfaceUI.close();
     api.stopPreview();
     s.page = mode;
+    s.pasteArea = null;
     s.anchor = null;
     message = '';
     hover = '';
@@ -152,7 +206,7 @@ export function consolePlayer(api) {
     if (mode === 'Files') {
       s.slot = Math.max(
         0,
-        api.state.songs.findIndex((q) => q.id === model().id),
+        memorySlots(api.state.songs).findIndex((q) => q?.id === model().id),
       );
       s.bank = Math.floor(s.slot / 15);
       s.fileDisc = false;
@@ -201,15 +255,20 @@ export function consolePlayer(api) {
     );
   }
   function library(palette = false, group = 0) {
+    s.pasteArea = null;
     if (s.page === 'Riff' && !palette) return instrumentsMenu();
     const p = model(),
       used = new Set(p.lanes.flatMap((l) => l.clips.map((c) => c.riff)));
-    const groups = ['All riffs', ...new Set(p.riffs.map(instrument))];
-    const list = p.riffs.filter(
-      (r) =>
-        (!palette || used.has(r.id) || !r.notes.length || r.name.startsWith('User riff')) &&
-        (!group || instrument(r) === groups[group]),
-    );
+    const instruments = [...new Set(p.riffs.map(instrument))];
+    const groups = ['All riffs', ...instruments, ...(palette ? [] : styleNames)];
+    const disc = group > instruments.length;
+    const list = disc
+      ? styleRiffs(group - instruments.length - 1)
+      : p.riffs.filter(
+          (r) =>
+            (!palette || used.has(r.id) || !r.notes.length || r.name.startsWith('User riff')) &&
+            (!group || instrument(r) === groups[group]),
+        );
     menu(
       (palette ? 'Riff palette' : 'Riff library') + '  ◀ ' + groups[group] + ' ▶',
       list.length
@@ -217,6 +276,12 @@ export function consolePlayer(api) {
             r.name,
             () => {
               api.stopPreview();
+              if (
+                disc &&
+                !model().riffs.some((q) => q.id === r.id) &&
+                !edit('load library riff', (p) => p.riffs.push(r))
+              )
+                return;
               s.riffId = r.id;
               s.page === 'Riff' ? go('Song') : draw();
               say('Paste riff  ·  ' + r.name);
@@ -229,7 +294,7 @@ export function consolePlayer(api) {
           list.findIndex((r) => r.id === s.riffId),
         ),
         side: (d) => library(palette, (group + d + groups.length) % groups.length),
-        audition: (i) => list[i] && api.previewRiff(list[i].id),
+        audition: (i) => list[i] && api.previewRiff(list[i].id, disc ? list[i] : null),
       },
     );
   }
@@ -267,6 +332,7 @@ export function consolePlayer(api) {
       );
   }
   function area() {
+    if (s.page === 'Video') return videoArea();
     if (!s.anchor) {
       s.anchor = { bar: s.bar, lane: s.lane };
       return say('Select the opposite corner');
@@ -288,9 +354,16 @@ export function consolePlayer(api) {
         return;
       clipBuffer = { song: model().id, items, lanes: hi - lo + 1, bars: end - start };
       s.anchor = null;
+      s.pasteArea = 'Song';
       say('Paste area at cursor');
     };
     menu('Area selection', [
+      [
+        'Join riffs',
+        () => {
+          if (edit('join area', (p) => joinArea(p, lo, hi, start, end))) s.anchor = null;
+        },
+      ],
       ['Copy area', () => collect(false)],
       ['Cut area', () => collect(true)],
       ['Cancel selection', () => (s.anchor = null)],
@@ -299,10 +372,13 @@ export function consolePlayer(api) {
   function pasteBuffer() {
     if (!clipBuffer || clipBuffer.song !== model().id) return;
     if (s.lane + clipBuffer.lanes > laneCount) return say('Area exceeds channel 24');
-    edit('paste area', (p) => {
-      ensure(p, s.lane + clipBuffer.lanes - 1, s.bar + clipBuffer.bars);
-      pasteArea(p, clipBuffer.items, s.lane, s.bar);
-    });
+    if (
+      edit('paste area', (p) => {
+        ensure(p, s.lane + clipBuffer.lanes - 1, s.bar + clipBuffer.bars);
+        pasteArea(p, clipBuffer.items, s.lane, s.bar);
+      })
+    )
+      s.pasteArea = null;
   }
   function cueMenu() {
     menu('Video clip', [
@@ -316,12 +392,22 @@ export function consolePlayer(api) {
           }),
       ]),
       ['Delete clip', remove],
-      ['Video parameters', () => advanced('Video')],
+      [
+        'Video parameters',
+        () => {
+          api.selectVideo(s.bar, s.videoLane);
+          advanced('Video', true);
+        },
+      ],
+      ['Select video area', videoArea],
+      ...(hasVideo() ? [['Paste video area', pasteVideo]] : []),
       ['Generate video', () => api.generateVideo()],
     ]);
   }
   function fileList() {
-    return s.fileDisc ? [{ id: 'factory-ion-drive', name: 'Ion Drive' }] : api.state.songs;
+    return s.fileDisc
+      ? [{ id: 'factory-ion-drive', name: 'Ion Drive' }]
+      : memorySlots(api.state.songs);
   }
   function loadSlot() {
     const q = fileList()[s.slot];
@@ -336,6 +422,9 @@ export function consolePlayer(api) {
   function files() {
     menu('Load and save', [
       ['Load selected song', loadSlot],
+      ['Save to selected slot', fileOps.save],
+      ['Jukebox', fileOps.jukebox],
+      ['Exchange components', () => api.exchange()],
       [
         'Song memory',
         () =>
@@ -362,6 +451,9 @@ export function consolePlayer(api) {
         },
       ],
       ['Export stereo WAV', () => api.button('bounce')],
+      ...(typeof showSaveFilePicker === 'function'
+        ? [['Stream WAV to disk', api.exportToDisk]]
+        : []),
       [
         'Song history',
         () => {
@@ -382,8 +474,8 @@ export function consolePlayer(api) {
           samplesMenu();
         },
       ],
-      ['Voice recorder', () => advanced('Voice')],
-      ['Channel mixer', () => advanced('Mixer')],
+      ['Voice recorder', () => advanced('Voice', true)],
+      ['Channel mixer', () => advanced('Mixer', true)],
       ['Studio workspace', () => advanced('Song')],
       ['Controller help', help],
       [
@@ -403,36 +495,6 @@ export function consolePlayer(api) {
       edit('set tempo', (p) => (p.bpm = v)),
     );
   }
-  function assignments(bank) {
-    const mode = (id) => {
-      edit('jam melody mode', (p) => {
-        p.jamMelody ??= Array(4).fill(null);
-        p.jamMelody[bank] = id;
-      });
-      api.jam.render();
-    };
-    menu('Player ' + (bank + 1) + ' buttons', [
-      ...Array.from({ length: 4 }, (_, pad) => [
-        'Button ' + (pad + 1),
-        () =>
-          menu(
-            'Change button sound',
-            model().riffs.map((r) => [r.name, () => api.assign(bank, pad, r.id)]),
-          ),
-      ]),
-      [
-        'Melody mode',
-        () =>
-          menu(
-            'Melody instrument',
-            model()
-              .riffs.filter((r) => r.notes.length)
-              .map((r) => [r.name, () => mode(r.id)]),
-          ),
-      ],
-      ['Riff mode', () => mode(null)],
-    ]);
-  }
   function help() {
     menu('Controller help', [
       ['D-pad / arrows: move', context],
@@ -448,6 +510,7 @@ export function consolePlayer(api) {
     ]);
   }
   function context() {
+    if (s.page === 'Song' && s.lane >= 24) return masterMenu();
     if (s.page === 'Envelope')
       return menu(
         curves[s.curve].title,
@@ -474,12 +537,39 @@ export function consolePlayer(api) {
           'Player ' + (i + 1) + ' buttons',
           () => assignments(i),
         ]),
+        ...(api.jam.isRecording()
+          ? [
+              [
+                'Keep as new song',
+                async () => {
+                  if ((await api.jamRecord(true)) === 'saved') go('Song');
+                },
+              ],
+              [
+                'Discard performance',
+                () =>
+                  menu('Discard recorded performance?', [
+                    ['Cancel', () => {}],
+                    ['Discard', () => api.jam.discard()],
+                  ]),
+              ],
+            ]
+          : []),
+        [
+          'Cycle button sounds',
+          () => {
+            if (edit('rotate Jam assignments', rotatePlayers)) api.jam.render();
+          },
+        ],
         ['Set BPM', tempo],
         ['Song track', () => go('Song')],
       ]);
     if (s.page === 'Riff')
       return menu('Riff editor', [
         ['Sample library', instrumentsMenu],
+        [recorder.active() ? 'Keep live recording' : 'Real-time recording', recorder.start],
+        ['Note parameters', noteOptions],
+        ['AM channel', amRouting],
         ['Audition riff', () => api.previewRiff(riff().id)],
         ['Delete note', remove],
         [
@@ -505,10 +595,28 @@ export function consolePlayer(api) {
     const c = selected(),
       items = [
         ['Riff library', () => library()],
+        [
+          'Browse styles',
+          () =>
+            menu(
+              'Music styles',
+              styleNames.map((name, i) => [
+                name,
+                () => library(false, new Set(model().riffs.map(instrument)).size + i + 1),
+              ]),
+            ),
+        ],
         ['Riff palette', () => library(true)],
         ['Riff editor', editRiff],
         ['Create new riff', createRiff],
         ['Area selection', area],
+        [
+          'Master channels',
+          () => {
+            s.world = false;
+            moveTo(24, s.bar);
+          },
+        ],
         [
           s.world ? 'Cancel World view' : 'World view',
           () => {
@@ -532,11 +640,42 @@ export function consolePlayer(api) {
         [
           'Change riff volume',
           () =>
-            value('Riff volume', 'Volume %', Math.round(c.gain * 100), 0, 100, 1, (v) =>
-              edit(
-                'riff volume',
-                (p) => (p.lanes[owner()].clips.find((q) => q.id === c.id).gain = v / 100),
+            surfaceUI.form(
+              'Riff volume',
+              [
+                { label: 'Start %', value: Math.round(c.gain * 100), min: 0, max: 100 },
+                {
+                  label: 'End %',
+                  value: Math.round((c.gainEnd ?? c.gain) * 100),
+                  min: 0,
+                  max: 100,
+                },
+              ],
+              run(([start, end]) =>
+                edit('riff fade', (p) =>
+                  Object.assign(
+                    p.lanes[owner()].clips.find((q) => q.id === c.id),
+                    { gain: start / 100, gainEnd: end / 100 },
+                  ),
+                ),
               ),
+            ),
+        ],
+        [
+          'Re-record this occurrence',
+          () =>
+            menu(
+              'Record instrument',
+              ['Drums', 'Bass', 'Lead', 'Keys', 'Pad', 'Pluck'].map((instrument) => [
+                instrument,
+                () => {
+                  const lane = model().lanes[owner()].id,
+                    channel = s.lane - owner(),
+                    offset = s.bar - c.bar;
+                  advanced('Riff', true);
+                  api.punch(c.riff, offset, instrument, channel, { lane, id: c.id });
+                },
+              ]),
             ),
         ],
       );
@@ -564,17 +703,20 @@ export function consolePlayer(api) {
       else return sessionStorage.getItem('pocket.display');
     } catch {}
   }
-  function advanced(next) {
+  function advanced(next, integrated = false) {
+    if (!api.canLeave()) return;
+    document.body.classList.toggle('console-editor', integrated);
     surfaceUI.close();
     api.stopPreview();
     surfaceUI.host.hidden = true;
     document.body.classList.remove('ps-mode');
     cancelAnimationFrame(raf);
     api.nav(next);
-    displayPreference('workspace');
+    displayPreference(integrated ? 'editor' : 'workspace');
   }
   function open() {
     if (!api.canLeave()) return;
+    document.body.classList.remove('console-editor');
     displayPreference('console');
     surfaceUI.host.hidden = false;
     document.body.classList.add('ps-mode');
@@ -598,7 +740,8 @@ export function consolePlayer(api) {
       if (['Files', 'Options'].includes(s.page)) go('Song');
       return draw();
     }
-    if (s.anchor) {
+    if (s.anchor || s.pasteArea) {
+      s.pasteArea = null;
       s.anchor = null;
       return draw();
     }
@@ -606,6 +749,7 @@ export function consolePlayer(api) {
       s.page = 'Riff';
       return draw();
     }
+    if (s.page === 'CD' && api.cd.recording()) return api.cd.stop();
     if (s.page !== 'Song') go('Song');
     else context();
   }
@@ -618,14 +762,17 @@ export function consolePlayer(api) {
     if (s.page === 'Jam') return context();
     if (s.page === 'Samples') return ctl('audition').click();
     if (s.page === 'CD') return api.cd.toggle();
+    if (recorder.active()) return recorder.finish();
     if (s.page === 'Riff' || s.page === 'Envelope') return riff() && api.previewRiff(riff().id);
     api.play(Math.min(s.bar, model().bars - 1));
   }
   function confirm() {
     const m = surfaceUI.menu;
-    if (m) return m.form ? undefined : m.rows[m.index]?.click();
+    if (m) return m.form ? m.confirm() : m.rows[m.index]?.click();
     if (s.page === 'Song') {
+      if (s.lane >= 24) return masterMenu();
       if (s.anchor) return area();
+      if (s.pasteArea === 'Song') return pasteBuffer();
       const c = selected();
       if (c) {
         s.riffId = c.riff;
@@ -633,7 +780,8 @@ export function consolePlayer(api) {
       }
       return paste();
     }
-    if (s.page === 'Video') return cueMenu();
+    if (s.page === 'Video')
+      return s.anchor ? videoArea() : s.pasteArea === 'Video' ? pasteVideo() : cueMenu();
     if (s.page === 'Files') return loadSlot();
     if (s.page === 'Riff') return noteClick(s.pitch, s.step);
     return context();
@@ -641,7 +789,7 @@ export function consolePlayer(api) {
   function move(dx, dy) {
     const m = surfaceUI.menu;
     if (m) {
-      if (m.form) return;
+      if (m.form) return m.move(dx, dy);
       if (dx && m.side) m.side(dx);
       else surfaceUI.focus(m.index + (dy || dx));
       return;
@@ -656,6 +804,7 @@ export function consolePlayer(api) {
       }
     } else if (s.page === 'Riff') {
       const pos = clamp(s.riffBar * 16 + s.step + dx, 0, (riff()?.bars ?? 1) * 16 - 1);
+      if (heldNote && dx) heldNote.length = Math.max(1, pos - heldNote.step + 1);
       s.step = pos % 16;
       s.riffBar = Math.floor(pos / 16);
       s.pitch = clamp(s.pitch - dy, 0, 127);
@@ -696,8 +845,10 @@ export function consolePlayer(api) {
   function trackClick(lane, bar, act) {
     moveTo(lane, bar);
     if (!act) return;
-    if (s.page === 'Video') return cueMenu();
+    if (s.page === 'Song' && lane >= 24) return masterMenu();
     if (s.anchor) return area();
+    if (s.pasteArea === s.page) return s.page === 'Video' ? pasteVideo() : pasteBuffer();
+    if (s.page === 'Video') return cueMenu();
     if (selected()) {
       s.riffId = selected().riff;
       return draw();
@@ -728,6 +879,7 @@ export function consolePlayer(api) {
       s.slot = i;
       draw();
     },
+    saveSlot: fileOps.save,
     exportFile: () => api.button('project-save'),
     importFile: () => api.button('project-open'),
     sampleField,
@@ -769,9 +921,53 @@ export function consolePlayer(api) {
       draw();
     },
   };
+  const header = editorHeader(document.querySelector('.console-editor-bar'), {
+    openPage: (i) => {
+      if (!api.canLeave()) return;
+      open();
+      if (i) go(tabs[i]);
+    },
+    play: () => api.play(Math.min(s.bar, model().bars - 1)),
+    tempo: () => {
+      if (api.canLeave()) {
+        open();
+        tempo();
+      }
+    },
+  });
+  editorController(open);
   const tabs = ['Song', 'Video', 'Jam', 'Files', 'CD', 'Options'];
   function draw() {
-    if (surfaceUI.host.hidden) return;
+    if (surfaceUI.host.hidden) {
+      if (document.body.classList.contains('console-editor')) {
+        const song = model(),
+          page = api.page(),
+          pos = api.position() ?? 0;
+        if (song !== lastSong) {
+          clock = conductor(song);
+          lastSong = song;
+        }
+        header({
+          song,
+          tab: page === 'Video' ? 1 : 5,
+          bar: Math.floor(pos),
+          seconds: clock.secondsAt(pos),
+          total: clock.secondsAt(song.bars),
+          beat: Math.floor(pos * 4) % 4,
+          playing: api.position() !== null,
+          status:
+            {
+              Voice: 'Voice recorder',
+              Mixer: 'Channel mixer',
+              Video: 'Video parameters',
+              Riff: 'Riff editor',
+            }[page] ?? page,
+          detail: api.status(),
+          samples: api.samples().length,
+        });
+      }
+      return;
+    }
     const p = model(),
       pos = api.position(),
       playing = pos !== null;
@@ -793,7 +989,9 @@ export function consolePlayer(api) {
             (s.page === 'Envelope'
               ? curves[s.curve].title
               : s.page === 'Riff'
-                ? 'Paste note'
+                ? recorder.active()
+                  ? 'Recording · Cross to play · Start to keep'
+                  : 'Paste note'
                 : s.page === 'Samples'
                   ? 'Edit sample'
                   : s.world && s.page === 'Song'
@@ -808,8 +1006,13 @@ export function consolePlayer(api) {
           ? s.inst
           : (atRiff() ?? riff())?.name;
     surfaceUI.start();
-    if (s.page === 'Jam') jamScreen(ui);
-    else {
+    if (s.page === 'Jam') {
+      jamScreen(ui);
+      if (message && performance.now() < messageUntil) {
+        bevel(g, 12, 328, 456, 24, '#192a36');
+        text(g, message, 18, 333, 12, '#e3f3ed', 440);
+      }
+    } else {
       chrome(g, {
         song: p,
         bar,
@@ -922,6 +1125,35 @@ export function consolePlayer(api) {
       return;
     if (surfaceUI.menu?.form && e.key !== 'Escape') return;
     if (
+      surfaceUI.menu &&
+      ![
+        'Escape',
+        'Backspace',
+        'Enter',
+        'x',
+        ' ',
+        'ArrowLeft',
+        'ArrowRight',
+        'ArrowUp',
+        'ArrowDown',
+      ].includes(e.key)
+    ) {
+      if (bindings[e.key]) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+      return;
+    }
+    if (
+      s.page === 'Riff' &&
+      !surfaceUI.menu &&
+      (e.key === 'x' || (e.key === 'Enter' && !e.target.closest('button[tabindex="0"], .ps-pad')))
+    ) {
+      e.preventDefault();
+      if (!e.repeat) pressNote();
+      return;
+    }
+    if (
       (e.key === 'Enter' || e.key === ' ') &&
       e.target.closest('.ps-pad, .ps-hotspots button[tabindex="0"]') &&
       !surfaceUI.menu
@@ -936,7 +1168,19 @@ export function consolePlayer(api) {
     run(f)();
   }
   function gamepad(now) {
-    const pad = Array.from(navigator.getGamepads?.() ?? []).find(Boolean);
+    if (document.querySelector('dialog[open]')) {
+      held.clear();
+      return;
+    }
+    const pads = Array.from(navigator.getGamepads?.() ?? []);
+    if (s.page === 'Jam' && !surfaceUI.menu) {
+      const i = pads.findIndex((g) => g?.buttons[8]?.pressed);
+      if (i >= 0) {
+        s.jamMenuBank = i;
+        api.jam.menuBank(i);
+      }
+    }
+    const pad = (s.page === 'Jam' ? pads[s.jamMenuBank ?? 0] : null) ?? pads.find(Boolean);
     if (!pad) {
       held.clear();
       return;
@@ -957,10 +1201,23 @@ export function consolePlayer(api) {
       14: () => move(-1, 0),
       15: () => move(1, 0),
     };
+    if (held.has(0) && !down.has(0)) releaseNote();
     for (const i of down) {
+      if (
+        surfaceUI.menu &&
+        ![0, 3, 9, 12, 13, 14, 15, ...(surfaceUI.menu.form ? [4, 5] : [])].includes(i)
+      )
+        continue;
       if (s.page === 'Jam' && !surfaceUI.menu && i !== 8) continue;
       if (!held.has(i) || (i >= 12 && now >= repeatAt)) {
-        const f = s.page === 'Jam' && i === 8 ? context : commands[i];
+        let f = s.page === 'Jam' && i === 8 ? context : commands[i];
+        if (surfaceUI.menu?.form && (i === 4 || i === 5))
+          f = () => surfaceUI.menu.cursor(i === 4 ? -1 : 1);
+        if (!surfaceUI.menu && s.page === 'Riff') {
+          if (i === 0) f = pressNote;
+          if (i === 6) f = () => ui.chooseChannel(((s.channel ?? 0) + 1) % (riff().channels ?? 1));
+          if (i === 7) f = noteOptions;
+        }
         if (f) run(f)();
         if (i >= 12) repeatAt = now + (held.has(i) ? 110 : 320);
       }
@@ -983,6 +1240,13 @@ export function consolePlayer(api) {
     }
   });
   document.addEventListener('keydown', key, true);
+  document.addEventListener(
+    'keyup',
+    (e) => {
+      if (e.key === 'x' || e.key === 'Enter') releaseNote();
+    },
+    true,
+  );
   surfaceUI.host.oncontextmenu = (e) => {
     e.preventDefault();
     context();
@@ -1001,7 +1265,27 @@ export function consolePlayer(api) {
     ['L1', 'Library', 'Riff library', () => library()],
     ['START', 'Play', 'Play or audition', play],
   ];
-  for (const [symbol, title, name, fn] of commands) surfaceUI.control(symbol, title, name, run(fn));
+  for (const [symbol, title, name, fn] of commands) {
+    const control = surfaceUI.control(symbol, title, name, run(fn));
+    if (fn !== confirm) continue;
+    let pointer = null;
+    control.onpointerdown = (e) => {
+      if (s.page !== 'Riff' || surfaceUI.menu) return;
+      pointer = e.pointerId;
+      control.setPointerCapture(pointer);
+      pressNote();
+    };
+    control.onpointerup = control.onpointercancel = (e) => {
+      if (pointer === e.pointerId) releaseNote();
+    };
+    control.onclick = (e) => {
+      if (pointer !== null && e.detail) {
+        pointer = null;
+        return;
+      }
+      run(fn)();
+    };
+  }
   const ret = document.createElement('button');
   ret.id = 'ps-return';
   ret.type = 'button';
@@ -1009,7 +1293,17 @@ export function consolePlayer(api) {
   ret.onclick = open;
   document.querySelector('.identity-row').append(ret);
   reset();
-  if (displayPreference() === 'workspace') surfaceUI.host.hidden = true;
+  if (displayPreference() === 'editor') {
+    surfaceUI.host.hidden = true;
+    document.body.classList.add('console-editor');
+    draw();
+  } else if (displayPreference() === 'workspace') surfaceUI.host.hidden = true;
   else open();
-  return { sync: draw, open };
+  return {
+    sync: draw,
+    open,
+    notify: (text) => {
+      if (!surfaceUI.host.hidden) say(text);
+    },
+  };
 }

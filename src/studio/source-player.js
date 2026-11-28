@@ -1,9 +1,9 @@
-import { createSample } from '../samples/model.js';
+import { createSample, MAX_SECONDS, SAMPLE_RATES } from '../samples/model.js';
 import { writeSamples } from '../samples/store.js';
 import { node, button } from './arranger.js';
 
 // File playback uses a blob URL; decode only when copying a selection into the sampler.
-export function sourcePlayer(host, changed) {
+export function sourcePlayer(host, changed, { ownerId = () => undefined } = {}) {
   const box = node('details', 'source-player'),
     summary = node('summary', '', 'Source player'),
     fields = node('div', 'field-row');
@@ -13,7 +13,8 @@ export function sourcePlayer(host, changed) {
     duration = node('input'),
     rate = node('select'),
     status = node('p', 'hint');
-  let captureStart = null;
+  let recording = null;
+  let saving = false;
   let source = null,
     url = null,
     version = 0;
@@ -23,15 +24,16 @@ export function sourcePlayer(host, changed) {
   player.controls = true;
   player.preload = 'metadata';
   player.ariaLabel = 'Source playback';
+  status.setAttribute('role', 'status');
   start.type = duration.type = 'number';
   start.min = 0;
   start.step = 0.01;
   start.value = 0;
   duration.min = 0.01;
-  duration.max = 30;
+  duration.max = MAX_SECONDS;
   duration.step = 0.01;
   duration.value = 4;
-  for (const hz of [44100, 22050, 11025]) rate.add(new Option(hz / 1000 + ' kHz', hz));
+  for (const hz of SAMPLE_RATES) rate.add(new Option(hz / 1000 + ' kHz', hz));
   function field(name, input) {
     input.ariaLabel = name;
     const el = node('label', '', name);
@@ -39,24 +41,35 @@ export function sourcePlayer(host, changed) {
     return el;
   }
   const mark = button('Mark start', () => (start.value = player.currentTime.toFixed(2)));
-  const capture = button('Copy to samples', async () => {
+  const recordButton = button('Start sampling', markRecording);
+  const stopButton = button('Stop source', stop);
+  const capture = button('Copy to samples', () =>
+    copySelection(start.valueAsNumber, duration.valueAsNumber, Number(rate.value), ownerId()),
+  );
+  function updateControls() {
+    capture.disabled = !source || saving || !!recording;
+    mark.disabled = !source || !!recording;
+    recordButton.disabled = !source || saving;
+    recordButton.textContent = recording ? 'Finish sampling' : 'Start sampling';
+    stopButton.disabled = !source;
+  }
+  async function copySelection(offset, seconds, hz, owner) {
     const id = version,
-      f = source,
-      offset = start.valueAsNumber,
-      seconds = duration.valueAsNumber,
-      hz = Number(rate.value);
-    if (!f) return;
+      f = source;
+    if (!f || saving) return;
     if (
       !Number.isFinite(offset) ||
       !Number.isFinite(seconds) ||
       offset < 0 ||
       seconds <= 0 ||
-      seconds > 30
+      seconds > MAX_SECONDS
     ) {
       status.textContent = 'Select up to 30 seconds of audio.';
       return;
     }
-    capture.disabled = true;
+    saving = true;
+    status.textContent = 'Saving source selection…';
+    updateControls();
     try {
       const offline = new OfflineAudioContext(2, 1, hz),
         buffer = await offline.decodeAudioData(await f.arrayBuffer());
@@ -73,18 +86,19 @@ export function sourcePlayer(host, changed) {
         channels,
       );
       await writeSamples([asset]);
-      await changed(asset.id);
-      status.textContent = 'Selection copied to the sample bank.';
+      await changed(asset.id, owner);
+      if (id === version) status.textContent = 'Selection copied to the sample bank.';
     } catch (e) {
-      status.textContent = e.message;
+      if (id === version) status.textContent = e.message;
     } finally {
-      capture.disabled = !source;
+      saving = false;
+      updateControls();
     }
-  });
+  }
   file.onchange = () => {
     version++;
     player.pause();
-    captureStart = null;
+    recording = null;
     if (url) URL.revokeObjectURL(url);
     url = null;
     source = file.files[0];
@@ -98,41 +112,67 @@ export function sourcePlayer(host, changed) {
       start.value = 0;
       status.textContent = '';
     }
-    capture.disabled = mark.disabled = !source;
+    updateControls();
   };
-  capture.disabled = mark.disabled = true;
+  updateControls();
   fields.append(
     field('Start (s)', start),
     mark,
     field('Length (s)', duration),
     field('Rate', rate),
     capture,
+    recordButton,
+    stopButton,
   );
   box.append(summary, file, player, fields, status);
   host.append(box);
+  async function finishRecording() {
+    const take = recording;
+    if (!take) return;
+    const elapsed = Math.min(MAX_SECONDS, player.currentTime - take.start);
+    recording = null;
+    updateControls();
+    if (elapsed < 0.01) {
+      status.textContent = 'Play at least 0.01 seconds before stopping the sample.';
+      return;
+    }
+    start.value = take.start.toFixed(3);
+    duration.value = elapsed.toFixed(3);
+    await copySelection(take.start, elapsed, take.rate, take.owner);
+  }
+  player.addEventListener('ended', finishRecording);
   async function markRecording() {
     if (!source) return file.click();
-    if (captureStart === null) {
+    if (saving) return;
+    if (recording) return finishRecording();
+    if (player.ended) player.currentTime = 0;
+    const take = { start: player.currentTime, rate: Number(rate.value), owner: ownerId() };
+    recording = take;
+    status.textContent = 'Sampling source…';
+    updateControls();
+    try {
       if (player.paused) await player.play();
-      captureStart = player.currentTime;
-      return;
+    } catch (e) {
+      if (recording !== take) return;
+      recording = null;
+      updateControls();
+      status.textContent = e.message;
     }
-    const elapsed = Math.min(30, player.currentTime - captureStart);
-    if (elapsed < 0.01) {
-      captureStart = null;
-      return;
-    }
-    start.value = captureStart.toFixed(3);
-    duration.value = elapsed.toFixed(3);
-    captureStart = null;
-    await capture.onclick();
+  }
+  function stop() {
+    player.pause();
+    return finishRecording();
   }
   return {
     markRecording,
-    recording: () => captureStart !== null,
-    stop: () => {
+    recording: () => !!recording,
+    stop,
+    cancel: () => {
+      version++;
       player.pause();
-      captureStart = null;
+      if (recording || saving) status.textContent = '';
+      recording = null;
+      updateControls();
     },
     player,
     file,
@@ -147,7 +187,7 @@ export function sourcePlayer(host, changed) {
       player.pause();
     },
     seek: (offset) => {
-      if (Number.isFinite(player.duration))
+      if (!recording && Number.isFinite(player.duration))
         player.currentTime = Math.max(0, Math.min(player.duration, player.currentTime + offset));
     },
   };

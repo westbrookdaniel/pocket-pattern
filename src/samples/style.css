@@ -209,6 +209,21 @@
 .sample-edits {
   margin-bottom: 12px;
 }
+.sample-management {
+  margin-bottom: 12px;
+}
+.sample-management label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--sample-dim);
+}
+.sample-confirm {
+  border: 1px solid var(--sample-border);
+  border-radius: 4px;
+  background: var(--sample-bg);
+  color: var(--sample-text);
+}
 .sample-cursor,
 .sample-loop-point {
   position: absolute;

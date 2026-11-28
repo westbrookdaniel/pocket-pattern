@@ -245,7 +245,7 @@ export function fileScreen(ui) {
   hit(32, 294, 72, 28, 'Load song slot', ui.loadSlot);
   bevel(g, 109, 294, 72, 28, '#185abc');
   text(g, 'Save', 125, 298, 14);
-  hit(109, 294, 72, 28, 'Save song file', ui.exportFile);
+  hit(109, 294, 72, 28, 'Save to selected slot', ui.saveSlot);
   beepMeter(g, 301, 295, 143, 24, files.length);
 }
 function beepMeter(g, x, y, w, h, used) {

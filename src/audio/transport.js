@@ -42,6 +42,7 @@ export class Transport {
     {
       start = this.ctx.currentTime + 0.06,
       exclude = null,
+      buffer = null,
       first = 0,
       count = stepsIn(getPattern()),
       once = false,
@@ -60,6 +61,12 @@ export class Transport {
     if (countIn)
       for (let i = 2; i > 0; i--)
         this.synth.note('Click', i === 2 ? 1 : 0, 0.85, start - i * tick * 4, 0.03);
+    if (buffer) {
+      this.source = this.ctx.createBufferSource();
+      this.source.buffer = buffer;
+      this.source.connect(this.ctx.destination);
+      this.source.start(start);
+    }
     let next = 0;
     const schedule = () => {
       const now = this.ctx.currentTime;
@@ -83,7 +90,7 @@ export class Transport {
         }
         next++;
       }
-      if (once && now >= start + count * tick) {
+      if (once && now >= start + (buffer?.duration ?? count * tick)) {
         this.stop();
         onEnd();
       }

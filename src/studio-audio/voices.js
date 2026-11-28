@@ -74,7 +74,11 @@ export function createVoices(ctx, destination) {
     function finish() {
       first.onended = null;
       for (let i = 1; i < sources.length; i++) sources[i].stop();
-      for (const node of [...sources, ...nodes]) node.disconnect();
+      for (const node of sources) node.disconnect();
+      for (const node of nodes) {
+        node.stop?.();
+        node.disconnect();
+      }
       active.delete(stop);
     }
     function stop() {

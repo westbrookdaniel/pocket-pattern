@@ -3,6 +3,7 @@ import { createSample } from './model.js';
 const RATE = 24000;
 const TAU = 2 * Math.PI;
 const tail = (time, duration) => Math.min(1, (duration - time) * 180);
+export const factorySampleIds = ['kick', 'snare', 'hat', 'lead'].map((id) => 'factory-' + id);
 
 function voice(id, name, duration, frame) {
   let seed = 1057;
