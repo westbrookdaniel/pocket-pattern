@@ -1053,6 +1053,7 @@ export function consolePlayer(api) {
     return context();
   }
   function move(dx, dy, extend = false) {
+    s.followCursor=true;
     const m = surfaceUI.menu;
     if (m) {
       if (m.form) return m.move(dx, dy);
@@ -1653,6 +1654,7 @@ export function consolePlayer(api) {
       detail,
       status: performance.now() < messageUntil || s.anchor || s.pasteArea ? status : '',
     });
+    s.followCursor=false;
   }
   function tick(now) {
     if (surfaceUI.host.hidden) return;

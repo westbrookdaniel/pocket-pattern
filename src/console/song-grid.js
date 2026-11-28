@@ -17,9 +17,9 @@ function masterText(points, lane, bar) {
 }
 
 export function songGrid(host, actions, image) {
-  host.innerHTML = `<div class="song-corner">Channel</div><div class="song-ruler" aria-hidden="true"></div>
-    <div class="song-labels"></div><div class="song-scroll" id="song-scrollport" role="group" tabindex="0" aria-label="Song timeline">
-    <div class="song-space"><div class="song-window"></div></div></div>`;
+  host.innerHTML = `<div class="song-scroll" id="song-scrollport" role="group" tabindex="0" aria-label="Song timeline">
+    <div class="scroll-sheet"><div class="song-corner">Channel</div><div class="song-ruler"></div>
+    <div class="song-labels"></div><div class="song-space"><div class="song-window"></div></div></div></div>`;
   const viewport = host.querySelector('.song-scroll'),
     space = host.querySelector('.song-space'),
     cells = host.querySelector('.song-window'),
@@ -37,7 +37,7 @@ export function songGrid(host, actions, image) {
     height,
     count;
   let selected = null,
-    anchorKey = '',
+    previousArm, anchorKey = '',
     laneTitles = [];
   const head = document.createElement('i');
   head.className = 'song-playhead';
@@ -108,13 +108,11 @@ export function songGrid(host, actions, image) {
     horizontal();
     vertical();
     drawMap();
-    const left = Math.floor(viewport.scrollLeft / width),
-      top = Math.floor(viewport.scrollTop / height),
-      right = Math.min(maxBars, Math.ceil((viewport.scrollLeft + viewport.clientWidth) / width)),
-      bottom = Math.min(count, Math.ceil((viewport.scrollTop + viewport.clientHeight) / height));
-    setPosition(cells, left * width, top * height);
-    labels.style.setProperty('--offset', top * height - viewport.scrollTop + 'px');
-    ruler.style.setProperty('--offset', left * width - viewport.scrollLeft + 'px');
+    const block=8;
+    const left=Math.max(0,(Math.floor(viewport.scrollLeft/width/block)-1)*block);
+    const right=Math.min(maxBars,left+(Math.ceil(viewport.clientWidth/width/block)+3)*block);
+    const top=0, bottom=count;
+    setPosition(cells,left*width,0);
     head.hidden = state.playhead == null;
     if (!head.hidden) head.style.left = state.playhead * width + 'px';
     const take = state.take;
@@ -141,6 +139,7 @@ export function songGrid(host, actions, image) {
     const origin = state.anchor ?? state.keyboardAnchor;
     const anchor = origin ? [origin.lane, origin.bar, state.lane, state.bar].join(':') : '';
     if (windowKey !== key || song !== paintedSong || anchorKey !== anchor) {
+      const refreshLabels = song!==paintedSong || labels.childElementCount!==count || previousArm!==state.armed;
       const hadFocus = cells.contains(document.activeElement);
       const rows = document.createDocumentFragment(),
         heads = document.createDocumentFragment(),
@@ -157,7 +156,7 @@ export function songGrid(host, actions, image) {
         });
       }
       for (let b = left; b < right; b++) {
-        const tick = document.createElement('span');
+        const tick = document.createElement('span');tick.dataset.bar=b;
         tick.textContent = b % 4 === 0 ? digits(b + 1) : '';
         if (!state.world && b % 4 !== 0) tick.textContent = String(b + 1);
         tick.classList.toggle('measure', b % 4 === 0);
@@ -251,7 +250,9 @@ export function songGrid(host, actions, image) {
         rows.append(row);
       }
       cells.replaceChildren(rows);
-      labels.replaceChildren(heads);
+      if (refreshLabels) labels.replaceChildren(heads);
+      previousArm=state.armed;
+      ruler.style.paddingLeft=left*width+'px';
       ruler.replaceChildren(ticks);
       if (hadFocus) viewport.focus({ preventScroll: true });
       paintedSong = song;
@@ -301,23 +302,27 @@ export function songGrid(host, actions, image) {
       'Song timeline, channel ' + (state.lane + 1) + ', bar ' + (state.bar + 1),
     );
   }
-  function size(follow) {
+  let gutter=0;
+  function size(follow, measure=true) {
     if (!song || !viewport.clientWidth) return;
+    if (measure || !width) {
     const css = getComputedStyle(host);
+    gutter=labels.offsetWidth;
     width = parseInt(css.getPropertyValue('--cell-w'), 10);
     height = parseInt(css.getPropertyValue('--row-h'), 10);
     count = state.world ? 24 : 28;
     space.style.width = maxBars * width + 'px';
     space.style.height = count * height + 'px';
+    }
     if (follow) {
       const x = state.bar * width,
         y = state.lane * height;
       viewport.scrollLeft = Math.max(
-        x + width - viewport.clientWidth,
+        x + width + gutter - viewport.clientWidth,
         Math.min(x, viewport.scrollLeft),
       );
       viewport.scrollTop = Math.max(
-        y + height - viewport.clientHeight,
+        y + height + ruler.offsetHeight - viewport.clientHeight,
         Math.min(y, viewport.scrollTop),
       );
     }
@@ -329,14 +334,14 @@ export function songGrid(host, actions, image) {
     const next = Math.round(
       Math.min(144, Math.max(matchMedia('(pointer:coarse)').matches ? 44 : 28, targetWidth)),
     );
-    const col = anchor?.col ?? (viewport.scrollLeft + x - rect.left) / width;
-    const lane = anchor?.lane ?? (viewport.scrollTop + y - rect.top) / height;
+    const col = anchor?.col ?? (viewport.scrollLeft + x - rect.left - gutter) / width;
+    const lane = anchor?.lane ?? (viewport.scrollTop + y - rect.top - ruler.offsetHeight) / height;
     const rowHeight = Math.round((height * next) / width);
     host.style.setProperty('--cell-w', next + 'px');
     host.style.setProperty('--row-h', rowHeight + 'px');
     size(false);
-    viewport.scrollLeft = col * next - (x - rect.left);
-    viewport.scrollTop = lane * rowHeight - (y - rect.top);
+    viewport.scrollLeft = col * next - (x - rect.left - gutter);
+    viewport.scrollTop = lane * rowHeight - (y - rect.top - ruler.offsetHeight);
     render();
   }
   viewport.addEventListener(
@@ -372,8 +377,8 @@ export function songGrid(host, actions, image) {
       pinch = {
         width,
         d: Math.max(1, d),
-        col: (viewport.scrollLeft + x - rect.left) / width,
-        lane: (viewport.scrollTop + y - rect.top) / height,
+        col: (viewport.scrollLeft + x - rect.left - gutter) / width,
+        lane: (viewport.scrollTop + y - rect.top - ruler.offsetHeight) / height,
       };
     },
     { passive: false },
@@ -589,7 +594,7 @@ export function songGrid(host, actions, image) {
       0,
       Math.min(
         song.bars - 1,
-        Math.floor((viewport.scrollLeft + e.clientX - ruler.getBoundingClientRect().left) / width),
+        Math.floor((e.clientX - ruler.getBoundingClientRect().left) / width),
       ),
     );
   ruler.title = 'Click to seek · drag to cycle bars';
@@ -607,7 +612,7 @@ export function songGrid(host, actions, image) {
     Array.from(ruler.children).forEach((el, i) =>
       el.classList.toggle(
         'cycle-preview',
-        left + i >= Math.min(bar, rulerStart) && left + i <= Math.max(bar, rulerStart),
+        +el.dataset.bar >= Math.min(bar,rulerStart) && +el.dataset.bar <= Math.max(bar,rulerStart),
       ),
     );
   };
@@ -642,7 +647,7 @@ export function songGrid(host, actions, image) {
       }
       host.classList.toggle('world', s.world);
       host.classList.toggle('pencil-tool', s.tool === 'Pencil');
-      size(follow);
+      size(follow && (s.followCursor || lastWorld!==s.world),lastWorld!==s.world);
       lastBar = s.bar;
       lastLane = s.lane;
       lastWorld = s.world;

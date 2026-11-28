@@ -1673,3 +1673,12 @@ body.ps-mode
 .work-deck .work-roll [aria-selected='true'] {
   position: relative;
 }
+
+/* One native scrollport owns the bar ruler, channel column and timeline. */
+.song-timeline .song-scroll {grid-area:1 / 1 / 3 / 3;overflow-anchor:none}
+.scroll-sheet {display:grid;width:max-content;grid-template-columns:var(--gutter) auto;grid-template-rows:26px auto;isolation:isolate}
+.scroll-sheet .song-corner {position:sticky;top:0;left:0;z-index:6;grid-area:1/1;background:#172b37}
+.scroll-sheet .song-ruler {position:sticky;top:0;grid-area:1/2;z-index:5;overflow:clip;background:#101b34}
+.scroll-sheet .song-labels {position:sticky;left:0;align-self:stretch;grid-area:2/1;z-index:4}
+.scroll-sheet .song-space {grid-area:2/2}
+.scroll-sheet .song-ruler span,.scroll-sheet .song-labels button {transform:none}
