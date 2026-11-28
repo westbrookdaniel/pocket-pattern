@@ -57,3 +57,14 @@ export function riffIcon(g, action) {
     g.fill(new Path2D(shape));
   }
 }
+
+// The outer path of each tool is its silhouette. Leave a transparent margin so
+// the dark stroke remains intact even at the pencil tip.
+export function paintToolCursor(g, tool) {
+  g.translate(2, 2);
+  g.lineWidth = 2.5;
+  g.lineJoin = 'round';
+  g.strokeStyle = '#101722';
+  g.stroke(new Path2D(artwork[tool][0][1]));
+  riffIcon(g, tool);
+}

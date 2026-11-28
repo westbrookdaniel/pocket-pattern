@@ -41,6 +41,30 @@ export async function checkSongLayout(page, button) {
   };
 
   const desktop = await dimensions(1366, 820);
+  const editCell = page.locator('.song-row button[aria-current]');
+  const original = await editCell.getAttribute('aria-label');
+  const hoverCell = button('Track 3, bar 3');
+  await hoverCell.hover();
+  const frame = (el) => getComputedStyle(el, '::before').content;
+  assert.notEqual(await hoverCell.evaluate(frame), 'none');
+  assert.match(await hoverCell.evaluate((el) => getComputedStyle(el).cursor), /6 3, default/);
+  assert.equal(await editCell.getAttribute('aria-label'), original);
+  assert.equal(
+    await editCell.evaluate((el) => getComputedStyle(el, '::before').visibility),
+    'hidden',
+  );
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await hoverCell.evaluate(frame), 'none');
+  assert.equal(
+    await editCell.evaluate((el) => getComputedStyle(el, '::before').visibility),
+    'visible',
+  );
+  await page.keyboard.press('ArrowLeft');
+  await button('Pencil').click();
+  await hoverCell.hover();
+  assert.match(await hoverCell.evaluate((el) => getComputedStyle(el).cursor), /3 21, crosshair/);
+  assert.equal(await editCell.getAttribute('aria-label'), original);
+  await button('Pointer').click();
   await button('Options').focus();
   await page.keyboard.press('Space');
   await page.waitForFunction(

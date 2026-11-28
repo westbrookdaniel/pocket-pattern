@@ -301,15 +301,8 @@ export function songGrid(host, actions, image) {
     }
     const next = cells.children[state.lane - top]?.children[state.bar - left];
     if (selected !== next) {
-      selected?.querySelector('.cursor-tool')?.remove();
       selected?.removeAttribute('aria-current');
       next?.setAttribute('aria-current', 'true');
-      if (next && !state.world) {
-        const glyph = document.createElement('i');
-        glyph.className = 'cursor-tool';
-        glyph.ariaHidden = 'true';
-        next.append(glyph);
-      }
       selected = next;
     }
     const previous = labels.querySelector('[aria-current]');

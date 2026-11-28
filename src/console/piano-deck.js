@@ -115,11 +115,6 @@ export function pianoDeck(host, ui) {
         );
       }
       b.tabIndex = s.pitch === pitch && s.riffBar * 16 + s.step === at ? 0 : -1;
-      if (b.tabIndex === 0) {
-        const badge = element('i', 'cursor-tool');
-        badge.ariaHidden = 'true';
-        b.append(badge);
-      }
       b.dataset.step = at;
       b.classList.toggle('bar-start', at % 16 === 0);
       b.dataset.pitch = pitch;
@@ -129,7 +124,7 @@ export function pianoDeck(host, ui) {
         b.style.setProperty('--velocity', String(n.velocity ?? 0.8));
         if (b.textContent) {
           const index = element('span', 'note-index', b.textContent);
-          b.replaceChildren(index, ...b.querySelectorAll('.cursor-tool'));
+          b.replaceChildren(index);
         }
       }
     }

@@ -1,5 +1,5 @@
 import { background, digits, tileGlyph } from './paint.js';
-import { riffIcon } from './riff-icons.js';
+import { paintToolCursor, riffIcon } from './riff-icons.js';
 import { editStrip } from './edit-strip.js';
 import { lettering } from './lettering.js';
 import { songGrid } from './song-grid.js';
@@ -59,6 +59,26 @@ export function songView(frame, actions) {
   panelHost.querySelector('button').onclick = actions.back;
   panelHost.append(document.querySelector('#studio-pages'), document.querySelector('#machine'));
   root.style.setProperty('--song-texture', 'url(' + bitmap(480, 360, background) + ')');
+  for (const [tool, hotspot] of [
+    ['Pointer', '6 3'],
+    ['Pencil', '3 21'],
+  ]) {
+    const sprite = bitmap(24, 24, (g) => paintToolCursor(g, tool));
+    root.style.setProperty('--cursor-' + tool.toLowerCase(), 'url(' + sprite + ') ' + hotspot);
+  }
+  // Let keyboard navigation reclaim the reticle even when the mouse is parked over a cell.
+  const point = (e) => root.toggleAttribute('data-grid-hover', e.pointerType !== 'touch');
+  root.addEventListener('pointermove', point);
+  root.addEventListener('pointerdown', point);
+  root.addEventListener('pointerleave', () => root.removeAttribute('data-grid-hover'));
+  document.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key.startsWith('Arrow') || e.key === 'Tab' || e.key === 'Home' || e.key === 'End')
+        root.removeAttribute('data-grid-hover');
+    },
+    true,
+  );
   const tempo = root.querySelector('.song-tempo'),
     play = root.querySelector('.song-play'),
     title = root.querySelector('h1'),

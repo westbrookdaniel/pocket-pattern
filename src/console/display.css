@@ -107,56 +107,83 @@ body.ps-mode dialog[open]::after {
   color: #2c3a26;
   -webkit-text-stroke-color: #b6f485;
 }
-/* Four phosphor strokes extend past the selected cell; the drawing never takes a hit. */
-:is(
-  .song-row button[aria-current],
-  .work-cues button[aria-pressed='true'],
-  .work-roll button[data-step][aria-pressed='true'],
-  #riff-view .note-cell.picked
-) {
+/* The phosphor frame follows the hovered cell. Keyboard and touch use the edit position. */
+body.ps-mode
+  :is(
+    .song-console[data-grid-hover]
+      :is(
+        .song-row button,
+        .work-roll button[data-step],
+        .work-cues button,
+        #riff-view .note-cell
+      ):enabled:hover,
+    .song-row button[aria-current],
+    .work-cues button[aria-pressed='true'],
+    .work-roll button[data-step][aria-pressed='true'],
+    #riff-view .note-cell.picked
+  ) {
   position: relative;
   overflow: visible;
   outline: 0;
   z-index: 2;
+
+  &::after {
+    content: '';
+    position: absolute;
+    pointer-events: none;
+    inset: 2px;
+    border: 1px solid #15290f;
+    width: auto;
+    background: #01090030;
+    box-shadow: inset 0 0 5px #77ff683d;
+  }
+
+  &::before {
+    content: '';
+    position: absolute;
+    pointer-events: none;
+    z-index: 3;
+    inset: -26%;
+    opacity: 1;
+    --phosphor:
+      transparent, #4ffe5899 9%, #c8ffb0 19%, #83ff74 50%, #c8ffb0 81%, #4ffe5899 91%, transparent;
+    --line: clamp(2px, 0.29vw, 5px);
+    background:
+      linear-gradient(90deg, var(--phosphor)) left top 18% / 100% var(--line),
+      linear-gradient(90deg, var(--phosphor)) left bottom 18% / 100% var(--line),
+      linear-gradient(var(--phosphor)) left 18% top / var(--line) 100%,
+      linear-gradient(var(--phosphor)) right 18% top / var(--line) 100%;
+    background-repeat: no-repeat;
+    filter: drop-shadow(0 0 2px #47ff3a) drop-shadow(0 0 5px #3cff3c70);
+  }
 }
-body.ps-mode
+.song-console[data-grid-hover]:has(
+    :is(
+        .song-row button,
+        .work-roll button[data-step],
+        .work-cues button,
+        #riff-view .note-cell
+      ):enabled:hover
+  )
   :is(
     .song-row button[aria-current],
-    .work-cues button[aria-pressed='true'],
-    .work-roll button[data-step][aria-pressed='true'],
-    #riff-view .note-cell.picked
-  )::after {
-  content: '';
-  position: absolute;
-  pointer-events: none;
-  inset: 2px;
-  border: 0;
-  background: #01090030;
-  box-shadow: inset 0 0 5px #77ff683d;
+    .work-roll [aria-pressed='true'],
+    .work-cues [aria-pressed='true'],
+    #riff-view .picked
+  ):not(:hover)::before {
+  visibility: hidden;
 }
-body.ps-mode
-  :is(
-    .song-row button[aria-current],
-    .work-cues button[aria-pressed='true'],
-    .work-roll button[data-step][aria-pressed='true'],
-    #riff-view .note-cell.picked
-  )::before {
-  content: '';
-  position: absolute;
-  pointer-events: none;
-  z-index: 3;
-  inset: -26%;
-  opacity: 1;
-  --phosphor:
-    transparent, #4ffe5899 9%, #c8ffb0 19%, #83ff74 50%, #c8ffb0 81%, #4ffe5899 91%, transparent;
-  --line: clamp(2px, 0.29vw, 5px);
-  background:
-    linear-gradient(90deg, var(--phosphor)) left top 18% / 100% var(--line),
-    linear-gradient(90deg, var(--phosphor)) left bottom 18% / 100% var(--line),
-    linear-gradient(var(--phosphor)) left 18% top / var(--line) 100%,
-    linear-gradient(var(--phosphor)) right 18% top / var(--line) 100%;
-  background-repeat: no-repeat;
-  filter: drop-shadow(0 0 2px #47ff3a) drop-shadow(0 0 5px #3cff3c70);
+.song-console {
+  --grid-cursor: var(--cursor-pointer), default;
+}
+.song-console[data-tool='Pencil'] {
+  --grid-cursor: var(--cursor-pencil), crosshair;
+}
+.song-console :is(.song-row button, .work-roll button[data-step]:not(.note-end)) {
+  cursor: var(--grid-cursor);
+}
+.song-console .work-cues button {
+  cursor: var(--cursor-pointer), default;
 }
 .song-mode .ps-popup .command-search {
   margin: 0 0 4px;
@@ -1517,23 +1544,6 @@ body.ps-mode
   display: grid;
   place-content: center;
   padding: 3px 9px;
-}
-.cursor-tool {
-  clip-path: polygon(2% 0, 98% 64%, 61% 66%, 79% 95%, 59% 100%, 43% 72%, 16% 96%);
-}
-[data-tool='Pencil'] .cursor-tool {
-  clip-path: polygon(73% 0, 100% 21%, 38% 84%, 4% 100%, 12% 65%);
-}
-.cursor-tool {
-  display: block;
-  pointer-events: none;
-  position: absolute;
-  z-index: 4;
-  bottom: 4px;
-  right: 4px;
-  width: 12px;
-  height: 16px;
-  background: #efffc3;
 }
 .song-ruler {
   touch-action: none;
