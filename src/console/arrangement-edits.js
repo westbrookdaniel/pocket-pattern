@@ -1,5 +1,5 @@
-import { placeClip, uid } from '../studio/project.js';
-import { cropRamps } from '../studio/bake-note.js';
+import { placeClip, spanFree } from '../studio/project.js';
+import { importPicked } from '../studio/riff-catalog.js';
 import { laneCount } from './tracks.js';
 
 // Each gesture is one session edit. Keep a source snapshot so cut/paste survives undo.
@@ -39,17 +39,14 @@ export function arrangementEdits({ s, model, ensure, edit, moveTo, say }) {
           if (lane < 0 || lane + rows > laneCount || bar < 0)
             throw Error('Choose a position inside the song track.');
           ensure(p, lane + rows - 1, bar + item.riff.bars);
-          let id = item.riff.id;
-          if (copy) {
-            id = uid();
-            p.riffs.push({
-              ...structuredClone(item.riff),
-              id,
-              name: item.riff.name.slice(0, 88) + ' copy',
-            });
-          }
+          const id = item.riff.id;
+          if (!p.riffs.some((r) => r.id === id)) p.riffs.push(structuredClone(item.riff));
           const c = placeClip(p, p.lanes[lane].id, id, bar);
-          Object.assign(c, item.clip, { bar, riff: id, id: copy ? c.id : item.clip.id });
+          Object.assign(c, structuredClone(item.clip), {
+            bar,
+            riff: id,
+            id: copy ? c.id : item.clip.id,
+          });
           next.push(c.id);
         }
       })
@@ -92,38 +89,20 @@ export function arrangementEdits({ s, model, ensure, edit, moveTo, say }) {
   }
   function drawRiff(lane, first, last, source) {
     if (!source) return say('Choose a riff from the library.');
-    const bars = Math.abs(last - first) + 1,
-      bar = Math.min(first, last);
-    if (lane + (source.channels ?? 1) > laneCount || bars > 16)
-      return say('Draw a riff of up to 16 bars within the instrument channels.');
-    let regionId;
+    const slots = paintSlots(model(), lane, first, last, source);
+    if (!slots.some((slot) => slot.free)) return say('There is no room for this riff here.');
+    const ids = [];
     if (
-      edit('draw region', (p) => {
-        ensure(p, lane + (source.channels ?? 1) - 1, bar + bars);
-        let id = source.id;
-        if (bars !== source.bars) {
-          const r = { ...structuredClone(source), id: uid(), bars, notes: [] };
-          for (let offset = 0; offset < bars * 16; offset += 16 * source.bars) {
-            for (const n of source.notes) {
-              const step = n.step + offset,
-                length = Math.min(n.length, bars * 16 - step);
-              if (length > 0)
-                r.notes.push({
-                  ...structuredClone(n),
-                  ...(length < n.length ? cropRamps(n, 0, length / n.length) : {}),
-                  step,
-                  length,
-                });
-            }
-          }
-          p.riffs.push(r);
-          id = r.id;
+      edit('paint linked riffs', (p) => {
+        const r = importPicked(p, source);
+        for (const slot of slots.filter((x) => x.free)) {
+          ensure(p, lane + (r.channels ?? 1) - 1, slot.bar + r.bars);
+          ids.push(placeClip(p, p.lanes[lane].id, r.id, slot.bar).id);
         }
-        regionId = placeClip(p, p.lanes[lane].id, id, bar).id;
       })
     ) {
-      s.selection = new Set([regionId]);
-      moveTo(lane, bar);
+      s.selection = new Set(ids);
+      moveTo(lane, slots.find((x) => x.free).bar);
     }
   }
   function marquee(lane, bar, endLane, endBar, add) {
@@ -158,4 +137,17 @@ export function arrangementEdits({ s, model, ensure, edit, moveTo, say }) {
       s.selection = new Set();
     },
   };
+}
+
+export function paintSlots(song, lane, first, last, riff) {
+  const slots = [];
+  for (let bar = Math.min(first, last); bar <= Math.max(first, last); bar += riff.bars) {
+    slots.push({
+      bar,
+      bars: riff.bars,
+      channels: riff.channels ?? 1,
+      free: spanFree(song, lane, bar, riff.bars, riff.channels ?? 1),
+    });
+  }
+  return slots;
 }

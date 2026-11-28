@@ -153,6 +153,7 @@ export function duplicateBar(song, lane, bar) {
       step: n.step - offset * 16,
     })),
   };
+  delete next.source;
   song.riffs.push(next);
   room(song, owner, bar + 2);
   const c = placeClip(song, song.lanes[owner].id, next.id, bar + 1);

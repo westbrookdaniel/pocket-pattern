@@ -155,6 +155,8 @@ export function validSong(s) {
       !name(r.id) ||
       ids.has(r.id) ||
       !name(r.name) ||
+      (r.source !== undefined && !name(r.source)) ||
+      (r.instrument !== undefined && !instruments.includes(r.instrument)) ||
       !int(r.bars, 1, 16) ||
       !int(r.channels ?? 1, 1, 24) ||
       !int(r.color, 0, 5) ||
@@ -303,6 +305,24 @@ export function validSong(s) {
     return true;
   });
 }
+export function spanFree(s, startLane, bar, bars, channels = 1, movingId = null) {
+  const lastLane = startLane + channels;
+  if (startLane < 0 || lastLane > 24 || bar < 0 || bar + bars > MAX_SONG_BARS) return false;
+  const byId = new Map(s.riffs.map((r) => [r.id, r]));
+  for (let i = 0; i < Math.min(s.lanes.length, lastLane); i++) {
+    for (const c of s.lanes[i].clips) {
+      const other = byId.get(c.riff);
+      if (
+        c.id !== movingId &&
+        i + (other.channels ?? 1) > startLane &&
+        bar < c.bar + other.bars &&
+        c.bar < bar + bars
+      )
+        return false;
+    }
+  }
+  return true;
+}
 export function placeClip(s, laneId, riffId, bar, movingId = null) {
   const lane = s.lanes.find((l) => l.id === laneId),
     riff = s.riffs.find((r) => r.id === riffId);
@@ -311,19 +331,8 @@ export function placeClip(s, laneId, riffId, bar, movingId = null) {
   const startLane = s.lanes.indexOf(lane),
     lastLane = startLane + (riff.channels ?? 1);
   if (lastLane > s.lanes.length) throw Error('The riff needs more channels.');
-  const byId = new Map(s.riffs.map((r) => [r.id, r]));
-  for (let i = 0; i < lastLane; i++) {
-    for (const c of s.lanes[i].clips) {
-      const other = byId.get(c.riff);
-      if (
-        c.id !== movingId &&
-        i + (other.channels ?? 1) > startLane &&
-        bar < c.bar + other.bars &&
-        c.bar < bar + riff.bars
-      )
-        throw Error('That channel already has a riff in those bars.');
-    }
-  }
+  if (!spanFree(s, startLane, bar, riff.bars, riff.channels ?? 1, movingId))
+    throw Error('That channel already has a riff in those bars.');
   const old = s.lanes.flatMap((l) => l.clips).find((c) => c.id === movingId);
   if (old) for (const l of s.lanes) l.clips = l.clips.filter((c) => c.id !== old.id);
   const c = {

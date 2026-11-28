@@ -1,6 +1,7 @@
 import { validSong, emptySong } from './project.js';
-import { demoSong, factoryRiffs, consoleDemo } from './factory.js';
+import { demoSong, consoleDemo } from './factory.js';
 
+import { catalogSource } from './riff-catalog.js';
 import { mergeLibrary } from './library-merge.js';
 
 const key = 'pocket-studio.library.v1';
@@ -104,6 +105,15 @@ export function session(storage, onWarning) {
       }
     } catch {}
   }
+  // Preserve the original snapshot as the merge base for songs saved by older versions.
+  for (const entry of [...lib.songs, ...lib.deleted]) {
+    const tagged = entry.song.riffs.map((r) => {
+      const id = r.source ?? catalogSource(r);
+      return !r.source && id ? { ...r, source: id } : r;
+    });
+    if (tagged.some((r, i) => r !== entry.song.riffs[i]))
+      entry.song = { ...entry.song, riffs: tagged };
+  }
   function commit(label, next) {
     if (!validSong(next))
       throw Error(
@@ -147,7 +157,7 @@ export function session(storage, onWarning) {
     lib.songs = lib.songs.filter((e) => e.song.id !== lib.current);
     if (!lib.songs.length) {
       const s = emptySong();
-      s.riffs = factoryRiffs();
+
       lib.songs.push(entry(s));
     }
     lib.current = lib.songs.at(-1).song.id;

@@ -5,6 +5,7 @@ export function cloneRegion(s, laneId, id) {
   const clip = s.lanes.find((l) => l.id === laneId).clips.find((c) => c.id === id),
     r = source(s, clip.riff);
   const copy = { ...structuredClone(r), id: uid(), name: r.name.slice(0, 88) + ' copy' };
+  delete copy.source;
   s.riffs.push(copy);
   clip.riff = copy.id;
   return copy.id;
@@ -32,6 +33,8 @@ export function splitRegion(s, laneId, id, at) {
         length: n.step + n.length - Math.max(step, n.step),
       });
   }
+  delete left.source;
+  delete right.source;
   s.riffs.push(left, right);
   const folder = clip.takeFolder;
   delete clip.takeFolder;
@@ -93,6 +96,7 @@ export function joinNext(s, laneId, id) {
     channels: Math.max(r.channels ?? 1, next.channels ?? 1),
     notes: [...notes(r, a, 0), ...notes(next, b, r.bars * 16)],
   };
+  delete joined.source;
   delete joined.amChannels;
   s.riffs.push(joined);
   if (a.takeFolder || b.takeFolder) {
