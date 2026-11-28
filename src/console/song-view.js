@@ -1,4 +1,4 @@
-import { background, digits, tileGlyph } from './paint.js';
+import { background, digits, modes, symbol, tileGlyph } from './paint.js';
 import { editStrip } from './edit-strip.js';
 import { lettering } from './lettering.js';
 import { songGrid } from './song-grid.js';
@@ -24,12 +24,12 @@ export function songView(frame, actions) {
   root.setAttribute('aria-label', 'Song workstation');
   root.innerHTML = `
     <header role="toolbar" class="song-toolbar workflow-toolbar" aria-label="Song controls">
+      <nav class="song-modes song-shell" aria-label="Console screens"></nav>
       <div class="song-transport song-shell">
         <button class="song-tempo" type="button" aria-label="Set tempo"><span class="song-leds" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span><b></b> BPM</span></button>
         <div class="song-lcd"><strong></strong><b aria-label="Bar"></b><div class="transport-times"><time aria-label="Song position"></time><time aria-label="Song duration"></time></div></div>
         <button class="transport-key" data-cmd="home" aria-label="Return to start" title="Return to start">|◀</button><button class="song-play" type="button" aria-label="Start or stop playback"></button><button class="transport-key record-key" data-cmd="record" aria-label="Record" title="Record">●</button><button class="transport-key" data-cmd="cycle" aria-label="Cycle playback" title="Cycle playback">↻</button>
       </div>
-        <button class="transport-key options-key" data-cmd="options" aria-label="Options" aria-haspopup="dialog"><span>Options</span><i aria-hidden="true">•••</i></button>
       <div class="workflow-edit song-actions song-shell" role="group" aria-label="Riff tools">
         <button data-cmd="newRiff" title="Draw a new riff (N)">New riff</button><button data-action="library" aria-label="Riff library" aria-haspopup="dialog">Riffs <small></small></button>
         <div class="tool-pair" role="group" aria-label="Editing tool"><button data-tool="Pointer" aria-label="Pointer" title="Pointer (1)"></button><button data-tool="Pencil" aria-label="Pencil" title="Pencil (2)"></button></div>
@@ -51,6 +51,26 @@ export function songView(frame, actions) {
   panelHost.querySelector('button').onclick = actions.back;
   panelHost.append(document.querySelector('#studio-pages'), document.querySelector('#machine'));
   root.style.setProperty('--song-texture', 'url(' + bitmap(480, 360, background) + ')');
+  const nav = root.querySelector('.song-modes');
+  const screens = ['Song', 'Video', 'Jam', 'Files', 'CD', 'Options'];
+  const icons = modes.map((name, index) => {
+    const key = document.createElement('button');
+    key.type = 'button';
+    key.ariaLabel = key.title = name;
+    const icon = document.createElement('img');
+    icon.alt = '';
+    const art = [false, true].map((lit) => bitmap(28, 30, (g) => symbol(g, index, 0, 0, lit)));
+    icon.src = art[0];
+    if (screens[index] === 'Options') {
+      key.setAttribute('aria-haspopup', 'dialog');
+      key.onclick = actions.options;
+    } else {
+      key.onclick = () => actions.screen(screens[index]);
+    }
+    key.append(icon);
+    nav.append(key);
+    return { key, icon, art };
+  });
   const tempo = root.querySelector('.song-tempo'),
     play = root.querySelector('.song-play'),
     title = root.querySelector('h1'),
@@ -125,7 +145,15 @@ export function songView(frame, actions) {
         key.disabled = taking || (['repeat', 'variation'].includes(cmd) && !s.hasRegion);
       }
       button('back').hidden = ['Song', 'Envelope'].includes(s.page) || Boolean(panel);
-      for (const cmd of ['home', 'cycle', 'options']) button(cmd).disabled = taking;
+      icons.forEach(({ key, icon, art }, index) => {
+        key.disabled = taking;
+        const active = !panel && index === s.tab;
+        if (key.hasAttribute('aria-current') === active) return;
+        if (active) key.setAttribute('aria-current', 'page');
+        else key.removeAttribute('aria-current');
+        icon.src = art[Number(active)];
+      });
+      for (const cmd of ['home', 'cycle']) button(cmd).disabled = taking;
       history.children[0].disabled = taking
         ? !s.take.canUndo
         : document.getElementById('project-undo').disabled;

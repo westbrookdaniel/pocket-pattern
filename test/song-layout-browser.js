@@ -18,6 +18,11 @@ export async function checkSongLayout(page, button) {
     );
     assert.equal(await page.locator('.ps-frame').evaluate((el) => el.clientWidth), width);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    const screens = page.getByRole('navigation', { name: 'Console screens' });
+    assert.equal(await screens.locator('button img').count(), 6);
+    const first = await screens.getByRole('button', { name: 'Song track' }).boundingBox();
+    const toolbar = await page.getByRole('toolbar', { name: 'Song controls' }).boundingBox();
+    assert.ok(first.x - toolbar.x < 12 && first.y - toolbar.y < 20 && first.width >= 44);
     return count();
   };
 
@@ -149,8 +154,12 @@ export async function checkSongLayout(page, button) {
     await page.locator('.song-row [aria-current]').getAttribute('aria-label'),
     'Track 24, bar 1',
   );
-  await command(page, 'Video track');
+  const videoKey = button('Video track');
+  const inactiveArt = await videoKey.locator('img').getAttribute('src');
+  await videoKey.click();
   await button('Cue 1, bar 1').waitFor();
+  assert.equal(await videoKey.getAttribute('aria-current'), 'page');
+  assert.notEqual(await videoKey.locator('img').getAttribute('src'), inactiveArt);
   await command(page, 'Song track');
   await grid.waitFor();
   await button('Riff library').click();

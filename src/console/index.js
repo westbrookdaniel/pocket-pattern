@@ -1799,6 +1799,15 @@ export function consolePlayer(api) {
     next: run(nextOriginal),
     repeat: run(() => repeatRegion()),
     variation: run(variation),
+    screen: run((page) => {
+      const point = returnPoint ?? rememberEditor();
+      const from = s.page;
+      go(page);
+      if (s.page === page && !panel) {
+        if (page === 'Song') returnPoint = null;
+        else if (page !== from) returnPoint = point;
+      }
+    }),
     options: run(options),
     world: run(toggleWorld),
     track: run(trackClick),

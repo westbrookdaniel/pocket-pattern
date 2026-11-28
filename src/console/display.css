@@ -1723,20 +1723,27 @@ body.ps-mode
 }
 .song-console .workflow-toolbar {
   display: grid;
-  grid-template: auto auto / minmax(0, 1fr) auto;
+  grid-template: "screens transport" auto "tools tools" auto / auto minmax(0, 1fr);
   gap: 4px;
 }
+.song-console .workflow-toolbar .song-modes {
+  grid-area: screens;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  align-items: center;
+  padding: 3px;
+  gap: 2px;
+}
+.song-console .workflow-toolbar .song-modes button {
+  width: clamp(44px, 3.8vw, 60px);
+  padding: 1px;
+}
 .song-console .workflow-toolbar .song-transport {
-  grid-area: 1/1;
+  grid-area: transport;
   min-width: 0;
 }
-.workflow-toolbar .options-key {
-  grid-area: 1/2;
-  align-self: stretch;
-  padding: 0 12px;
-}
 .workflow-toolbar .workflow-edit {
-  grid-area: 2/1/3/-1;
+  grid-area: tools;
   display: flex;
   align-items: stretch;
   gap: 4px;
@@ -1807,32 +1814,33 @@ body.ps-mode
 .ps-popup .picker-controls :disabled {
   opacity: 0.5;
 }
-@media (min-width: 1000px) {
+@media (min-width: 1680px) {
   .song-console .workflow-toolbar {
-    grid-template: auto / minmax(340px, 1fr) auto auto;
+    grid-template: "screens transport tools" auto / auto minmax(540px, 1fr) auto;
     gap: 6px;
   }
-  .workflow-toolbar .workflow-edit {
-    grid-area: 1/2;
+}
+@media (max-width: 850px) {
+  .song-console .workflow-toolbar {
+    grid-template: "screens" auto "transport" auto "tools" auto / minmax(0, 1fr);
+    gap: 2px;
   }
-  .workflow-toolbar .options-key {
-    grid-area: 1/3;
+  .song-console .workflow-toolbar .song-modes button {
+    width: 100%;
+    height: 44px;
+  }
+  .song-console .workflow-toolbar .song-modes img {
+    height: 35px;
+    width: auto;
   }
 }
 @media (max-width: 700px) {
-  .song-console .workflow-toolbar .song-transport {
-    grid-area: 1/1;
-  }
   .workflow-edit button,
   .ps-popup .picker-controls :is(select, button) {
     min-height: 44px;
   }
   .workflow-edit .project-history-keys {
     margin-left: 0;
-  }
-  .song-console .workflow-toolbar .options-key {
-    min-width: 46px;
-    padding: 1px 4px;
   }
   .song-console .workflow-toolbar .song-play {
     min-width: 44px !important;
@@ -1891,9 +1899,6 @@ body.ps-mode
   display: none;
 }
 
-.workflow-toolbar .options-key i {
-  display: none;
-}
 @media (max-width: 700px) {
   .song-console .workflow-edit.song-actions {
     display: flex;
@@ -1916,14 +1921,6 @@ body.ps-mode
   }
   .song-console .workflow-edit.song-actions .tool-pair button {
     padding: 3px;
-  }
-  .workflow-toolbar .options-key span {
-    display: none;
-  }
-  .workflow-toolbar .options-key i {
-    display: block;
-    font-style: normal;
-    letter-spacing: 1px;
   }
   .song-console .workflow-toolbar .song-lcd {
     display: flex;
