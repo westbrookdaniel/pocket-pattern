@@ -1,3 +1,4 @@
+import { navigate, fileCommand, switchSong } from './console-nav.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -11,17 +12,12 @@ async function checkFreshProject(page, path, payload, sampleId) {
     const fresh = await context.newPage();
     const button = (name) => fresh.getByRole('button', { name, exact: true });
     await fresh.goto(page.url());
-    await button('Options').click();
-    await button('Studio workspace').click();
     await fresh.locator('#open-file').setInputFiles(path);
     await fresh.waitForFunction(
       (name) => document.querySelector('#song-name').value === name,
       payload.song.name,
     );
-    await fresh
-      .getByRole('navigation', { name: 'Studio views' })
-      .getByRole('button', { name: 'Samples' })
-      .click();
+    await navigate(fresh, 'Samples');
     await fresh.getByLabel('Sample', { exact: true }).selectOption(sampleId);
     await fresh.waitForFunction(
       () => document.querySelector('[data-sample=rate]').options[0]?.value === '22050',
@@ -87,7 +83,7 @@ async function checkComponentExchange(page, tmp, payload, saved) {
       ],
     },
   ];
-  await button('Exchange components').click();
+  await fileCommand(page, 'Exchange components');
   const dialog = page.getByRole('dialog', { name: 'Exchange song components' });
   const file = dialog.getByLabel('Choose component or project file');
   const open = (samples) =>
@@ -120,7 +116,7 @@ async function checkComponentExchange(page, tmp, payload, saved) {
   assert.equal(after.jamTemplates.at(-1).breaks[1], riff.id);
   assert.equal(after.jamTemplates.at(-1).melody, riff.id);
 
-  await button('Exchange components').click();
+  await fileCommand(page, 'Exchange components');
   await dialog.getByRole('checkbox', { name: 'Portable template' }).check();
   await dialog.getByRole('checkbox', { name: 'Portable chase' }).check();
   const download = page.waitForEvent('download');
@@ -138,7 +134,7 @@ async function checkComponentExchange(page, tmp, payload, saved) {
   assert.equal(exported.samples[0].name, sample.name);
   assert.equal(exported.samples[0].channels[0], sample.channels[0]);
 
-  await button('Exchange components').click();
+  await fileCommand(page, 'Exchange components');
   await file.setInputFiles(path);
   await dialog.getByRole('checkbox', { name: 'Portable template' }).check();
   await dialog.getByRole('button', { name: 'Import selected' }).click();
@@ -150,28 +146,29 @@ async function checkComponentExchange(page, tmp, payload, saved) {
 
 export async function checkStudio(page, tmp) {
   const button = (name) => page.getByRole('button', { name, exact: true });
-  const nav = (v) => page.locator('.modes button').getByText(v, { exact: true }).click();
+  const nav = (v) => navigate(page, v);
   const saved = () =>
     page.evaluate(async () => {
       await navigator.locks.request('pocket-studio.library.v1', () => {});
       const l = JSON.parse(localStorage.getItem('pocket-studio.library.v1'));
       return l.songs.find((s) => s.id === l.current);
     });
-  const l = page.locator('#song-view');
+  const l = page.locator('.song-deck');
   await nav('Song');
-  await button('▶ Play song').click();
+  await button('Start or stop playback').click();
   await page.waitForFunction(() => document.querySelector('#song-pos').textContent !== '001.1');
-  await button('■ Stop song').click();
-  await button('Return to start').click();
-  await l
-    .getByRole('button', { name: 'Channel 07, bar 1, place selected riff', exact: true })
-    .click();
+  await button('Start or stop playback').click();
+  await button('Screen menu').click();
+  await button('Go to song start').click();
+  await l.getByRole('button', { name: 'Track 7, bar 1', exact: true }).click();
   const placed = await saved();
   assert.equal(placed.lanes[6].clips.length, 1);
-  await l.getByText('Duplicate', { exact: true }).click();
+  await button('Screen menu').click();
+  await button('Duplicate region').click();
   assert.equal((await saved()).lanes[6].clips.length, 2);
-  await l.getByLabel('Region actions').selectOption('clone');
-  await button('Edit riff').click();
+  await button('Screen menu').click();
+  await button('Clone riff').click();
+  await nav('Riff');
   await page.locator('#riff-view').getByLabel('Name', { exact: true }).fill('Night drums');
   await page.keyboard.press('Tab');
   await nav('Mixer');
@@ -184,10 +181,12 @@ export async function checkStudio(page, tmp) {
   await button('Set cue').click();
   assert.ok((await saved()).visuals.some((c) => c.layer === 1 && c.bar === 1));
   await nav('Jam');
+  await button('Jam menu').click();
   await button('Record jam').click();
-  await button('Trigger 1').click();
+  await button('Player 1 pad 1').click();
   await page.waitForTimeout(480);
-  await button('Trigger 1').click();
+  await button('Player 1 pad 1').click();
+  await button('Jam menu').click();
   await button('Keep performance').click();
   await l.waitFor();
   assert.ok((await saved()).lanes.some((x) => x.name === 'Jam 1' && x.clips.length));
@@ -227,12 +226,10 @@ export async function checkStudio(page, tmp) {
   await r.getByRole('combobox', { name: 'Instrument', exact: true }).selectOption('Sample');
   await r.getByRole('button', { name: 'C4, step 1', exact: true }).click();
   await nav('Song');
-  await l
-    .getByRole('button', { name: 'Channel 08, bar 2, place selected riff', exact: true })
-    .click();
+  await l.getByRole('button', { name: 'Track 8, bar 2', exact: true }).click();
   const preSave = await saved();
   const dl = page.waitForEvent('download');
-  await button('Save project').click();
+  await fileCommand(page, 'Save song file');
   const project = await dl;
   const pfile = tmp + '/roundtrip.pocket';
   await project.saveAs(pfile);
@@ -249,7 +246,7 @@ export async function checkStudio(page, tmp) {
   );
   assert.equal(payload.samples.find(({ id }) => id === first).rate, 22050);
   await checkFreshProject(page, pfile, payload, first);
-  await button('New song').click();
+  await fileCommand(page, 'New song');
   assert.equal((await saved()).name, 'Untitled song');
   const other = (await saved()).id;
   await nav('Samples');
@@ -259,12 +256,12 @@ export async function checkStudio(page, tmp) {
     .getByText('This factory sample or sample used by a saved song cannot be removed.')
     .waitFor();
   await nav('Song');
-  await page.getByLabel('Switch song').selectOption(preSave.id);
+  await switchSong(page, preSave.name);
   assert.equal((await saved()).name, preSave.name);
-  await page.getByLabel('Switch song').selectOption(other);
-  await button('Song history').click();
+  await switchSong(page, 'Untitled song');
+  await fileCommand(page, 'Song history');
   await button('Delete this song').click();
-  await button('Song history').click();
+  await fileCommand(page, 'Song history');
   await button('Recover Untitled song').click();
   assert.equal((await saved()).id, other);
 
@@ -272,7 +269,7 @@ export async function checkStudio(page, tmp) {
   await page.waitForFunction((n) => document.querySelector('#song-name').value === n, preSave.name);
   assert.deepEqual(await saved(), preSave);
   const wav = page.waitForEvent('download');
-  await button('Export WAV').click();
+  await fileCommand(page, 'Export stereo WAV');
   await (await wav).saveAs(tmp + '/bounce.wav');
   const bytes = await readFile(tmp + '/bounce.wav');
   assert.equal(bytes.toString('ascii', 0, 4), 'RIFF');
@@ -286,8 +283,9 @@ export async function checkStudio(page, tmp) {
   await button('Use 108 BPM').click();
   await button('Add to riff library').click();
   assert.ok((await saved()).riffs.at(-1).notes.length);
-  await page.locator('.region').filter({ hasText: 'Sub circuit' }).first().dblclick();
-  await button('Re-record this bar').click();
+  await page.locator('.song-row button[title="Sub circuit"]').first().dblclick();
+  await button('Screen menu').click();
+  await button('Record this bar').click();
   await button('Keep take').waitFor({ timeout: 12000 });
   await button('Keep take').click();
   await page.locator('#riff-view').waitFor();

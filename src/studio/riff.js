@@ -1,4 +1,4 @@
-import { node, button } from './arranger.js';
+import { node, button } from './controls.js';
 import { instruments, colors, uid } from './project.js';
 const pitchName = (m) =>
   ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'][m % 12] +

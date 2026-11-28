@@ -57,7 +57,7 @@ export async function checkAudit(page) {
   await click('Clone this chase');
   const video = await song();
   assert.notEqual(video.visuals.find((v) => v.bar === 8 && v.layer === 2).chase, first.id);
-  await click('◁ Song track');
+  await click('Song track');
   await click('Load and save');
   await click('Select song slot 5');
   await click('Save to selected slot');
@@ -133,7 +133,31 @@ export async function checkAudit(page) {
     punched.riffs.find((r) => r.id === original.id),
     original,
   );
-  await click('◁ Song track');
+  await click('Song track');
+  await page.keyboard.press('Control+z');
+  assert.deepEqual((await song()).lanes, previous.lanes);
+  assert.deepEqual((await song()).riffs, previous.riffs);
+  await page.keyboard.press('Control+Shift+z');
+  assert.deepEqual((await song()).lanes, punched.lanes);
+  await click('Load and save');
+  await click('Screen menu');
+  const downloading = page.waitForEvent('download');
+  await click('Save song file');
+  const savedFile = await (await downloading).path();
+  await page.reload();
+  await click('Load and save');
+  await click('Screen menu');
+  await click('New song');
+  assert.notEqual((await song()).id, punched.id);
+  await page.locator('#open-file').setInputFiles(savedFile);
+  await page.waitForFunction((n) => document.querySelector('#song-name').value === n, punched.name);
+  await page.waitForFunction(
+    (id) => JSON.parse(localStorage.getItem('pocket-studio.library.v1')).current === id,
+    punched.id,
+  );
+  assert.deepEqual((await song()).riffs, punched.riffs);
+  assert.equal(await page.locator('.console-header,#song-view').count(), 0);
+  await click('Song track');
   await click('Options');
   await click('Voice recorder');
   await page.evaluate(() => {
@@ -157,7 +181,7 @@ export async function checkAudit(page) {
     () => window.auditMic?.readyState === 'live' && window.auditMic.onended,
   );
   await page.evaluate(() => window.auditMic.dispatchEvent(new Event('ended')));
-  await click('◁ Song track');
+  await click('Song track');
   const full = structuredClone(before);
   full.id = 'audit-capacity';
   full.name = 'Full arrangement';

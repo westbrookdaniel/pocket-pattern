@@ -1,3 +1,5 @@
+import { consoleScrollbar } from './scrollbar.js';
+import { lettering } from './lettering.js';
 // A low-resolution CRT surface with keyboard- and pointer-accessible hit targets.
 export function surface() {
   const host = document.createElement('section');
@@ -72,20 +74,87 @@ export function surface() {
     targets.replaceChildren(...buttons);
     if (found) buttons.find((b) => b.dataset.zone === found)?.focus({ preventScroll: true });
   }
-  let songRoot, restoreFocus;
+  let songRoot, restoreFocus, menuObserver;
   function songMode(active) {
     if (host.classList.contains('song-mode') === active) return;
     host.classList.toggle('song-mode', active);
     (active ? frame : pixels).append(popup);
     songRoot = active ? frame.querySelector('.song-console') : null;
   }
+  let pendingPoint = null,
+    point = null;
   function positionPopup() {
-    if (!songRoot || popup.hidden) return;
-    const edge = songRoot.querySelector('.song-tools').getBoundingClientRect().bottom;
-    const y = Math.round(edge - frame.getBoundingClientRect().top);
-    frame.style.setProperty('--menu-top', (frame.clientHeight - y < 220 ? 8 : y) + 'px');
+    if (popup.hidden) return;
+    const rect = frame.getBoundingClientRect();
+    if (point) {
+      const parent = popup.parentElement.getBoundingClientRect();
+      const scale = songRoot ? 1 : parent.width / 480;
+      if (!scale) return;
+      const gap = 5 * scale;
+      if (songRoot) {
+        const above = point.y - parent.top,
+          below = parent.bottom - point.y;
+        popup.style.maxHeight =
+          Math.max(96, Math.min(520, Math.max(above, below) - gap * 2)) + 'px';
+      }
+      const bounds = popup.getBoundingClientRect();
+      const axis = (at, size, base, length) =>
+        Math.max(
+          gap,
+          Math.min(
+            at + size + gap <= base + length ? at - base : at - base - size,
+            length - size - gap,
+          ),
+        ) / scale;
+      popup.style.left = axis(point.x, bounds.width, parent.left, parent.width) + 'px';
+      const y = point.y + gap;
+      popup.style.top =
+        (y + bounds.height <= parent.bottom
+          ? (y - parent.top) / scale
+          : Math.max(
+              gap,
+              Math.min(
+                point.y - parent.top - bounds.height - gap,
+                parent.height - bounds.height - gap,
+              ),
+            ) / scale) + 'px';
+      popup.style.right = 'auto';
+      return;
+    }
+    if (!songRoot) return;
+    const el = songRoot.querySelector('.song-tools');
+    const y = el.getClientRects().length
+      ? el.getBoundingClientRect().bottom - rect.top
+      : songRoot.querySelector('.song-toolbar').getBoundingClientRect().bottom - rect.top;
+    frame.style.setProperty('--menu-top', (rect.height - y < 220 ? 8 : Math.round(y)) + 'px');
   }
-  new ResizeObserver(positionPopup).observe(frame);
+  const observe = new ResizeObserver(positionPopup);
+  observe.observe(frame);
+  observe.observe(popup);
+  // Consume the complete outside gesture. Dismissing must never place a riff underneath.
+  for (const name of ['pointerdown', 'pointerup', 'click', 'contextmenu']) {
+    document.addEventListener(
+      name,
+      (e) => {
+        if (menu && point?.touch) {
+          if (name === 'pointerdown') point.touch = false;
+          else {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            if (name === 'click') point.touch = false;
+            return;
+          }
+        }
+        if (!menu || popup.contains(e.target) || e.target.closest('dialog[open]')) return;
+        if (!songRoot && e.target.closest('.ps-pad')) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (name === 'click' || name === 'contextmenu')
+          host.dispatchEvent(new Event('console-back'));
+      },
+      true,
+    );
+  }
   popup.addEventListener('keydown', (e) => {
     if (!songRoot || e.key !== 'Tab') return;
     const controls = popup.querySelectorAll('button:not(:disabled),input:not(:disabled)');
@@ -101,7 +170,10 @@ export function surface() {
   });
   function beginPopup() {
     const opener = restoreFocus || document.activeElement;
+    const anchor = pendingPoint;
     close();
+    point = anchor;
+    popup.classList.toggle('at-pointer', Boolean(point));
     restoreFocus = opener;
     targets.inert = true;
     if (songRoot) songRoot.inert = true;
@@ -119,7 +191,11 @@ export function surface() {
     popup.append(btn);
   }
   function close() {
+    menuObserver?.disconnect();
+    menuObserver = null;
     menu = null;
+    point = pendingPoint = null;
+    popup.removeAttribute('style');
     popup.hidden = true;
     targets.inert = false;
     popup.replaceChildren();
@@ -127,11 +203,12 @@ export function surface() {
     if (restoreFocus?.isConnected) restoreFocus.focus({ preventScroll: true });
     restoreFocus = null;
   }
-  function open(title, items, { index = 0, side, audition, back } = {}) {
+  function open(title, items, { index = 0, side, audition, back, dragRiff } = {}) {
     beginPopup();
     popup.ariaLabel = title;
     const h = document.createElement('header');
-    h.textContent = title;
+    if (songRoot) lettering(h, title);
+    else h.textContent = title;
     const list = document.createElement('div');
     list.className = 'ps-list';
     const rows = items.map(([name, action], i) => {
@@ -147,10 +224,49 @@ export function surface() {
       };
       return b;
     });
+    if (songRoot && dragRiff)
+      rows.forEach((b, i) => {
+        const id = dragRiff(i);
+        if (!id) return;
+        b.draggable = true;
+        b.ondragstart = (e) => {
+          e.dataTransfer.setData('application/x-pocket-riff', id);
+          songRoot.inert = false;
+          requestAnimationFrame(() => {
+            if (menu?.rows === rows) popup.style.pointerEvents = 'none';
+          });
+        };
+        b.ondragend = () => {
+          if (menu?.rows === rows) close();
+        };
+      });
     list.append(...rows);
-    popup.append(h, list);
+    if (songRoot) {
+      const body = document.createElement('div');
+      body.className = 'console-menu-body';
+      list.id = 'console-menu-list';
+      body.append(list);
+      popup.append(h, body);
+      const sync = consoleScrollbar(
+        body,
+        list,
+        true,
+        () => list.firstElementChild?.offsetHeight || 36,
+        true,
+      );
+      const rail = body.querySelector('.console-rail');
+      const layout = () => {
+        rail.hidden = list.scrollHeight <= list.clientHeight;
+        sync();
+      };
+      list.addEventListener('scroll', sync, { passive: true });
+      menuObserver = new ResizeObserver(layout);
+      menuObserver.observe(list);
+      layout();
+    } else popup.append(h, list);
     dismissButton();
     menu = { rows, index, side, audition, back };
+    positionPopup();
     focus(index);
   }
   function focus(index) {
@@ -163,7 +279,8 @@ export function surface() {
     beginPopup();
     popup.ariaLabel = title;
     const h = document.createElement('header');
-    h.textContent = title;
+    if (songRoot) lettering(h, title);
+    else h.textContent = title;
     const f = document.createElement('form'),
       inputs = [];
     for (const field of fields) {
@@ -233,6 +350,7 @@ export function surface() {
         }
       },
     };
+    positionPopup();
     inputs[0]?.focus();
     inputs[0]?.select();
   }
@@ -240,6 +358,9 @@ export function surface() {
     host,
     frame,
     songMode,
+    anchor(p) {
+      pendingPoint = p ?? null;
+    },
     g,
     hit,
     control,

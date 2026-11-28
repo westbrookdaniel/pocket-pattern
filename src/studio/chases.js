@@ -1,5 +1,5 @@
 import { uid, shapes } from './project.js';
-import { button, node } from './arranger.js';
+import { button, node } from './controls.js';
 import { makeObject, directions, triggers, blend } from './chase-model.js';
 export function chaseEditor(form, s, layer, bar, state, change, redraw) {
   if (layer >= 4 && layer !== 7) return;

@@ -1,3 +1,5 @@
+import { lettering } from './lettering.js';
+import { consoleScrollbar } from './scrollbar.js';
 import { digits } from './paint.js';
 import { instrument, maxBars, trackLayout } from './tracks.js';
 import { masterLanes } from './master-controls.js';
@@ -16,7 +18,7 @@ function masterText(points, lane, bar) {
 
 export function songGrid(host, actions, image) {
   host.innerHTML = `<div class="song-corner">Channel</div><div class="song-ruler" aria-hidden="true"></div>
-    <div class="song-labels"></div><div class="song-scroll" role="group" tabindex="0" aria-label="Song timeline">
+    <div class="song-labels"></div><div class="song-scroll" id="song-scrollport" role="group" tabindex="0" aria-label="Song timeline">
     <div class="song-space"><div class="song-window"></div></div></div>`;
   const viewport = host.querySelector('.song-scroll'),
     space = host.querySelector('.song-space'),
@@ -36,6 +38,52 @@ export function songGrid(host, actions, image) {
   let selected = null,
     anchorKey = '',
     laneTitles = [];
+  const overview = document.createElement('canvas');
+  overview.className = 'song-overview';
+  overview.setAttribute('aria-label', 'Song overview: click to move the cursor');
+  host.append(overview);
+  overview.onclick = (e) => {
+    const box = overview.getBoundingClientRect();
+    actions.track(
+      Math.min(23, Math.floor((24 * (e.clientY - box.top)) / box.height)),
+      Math.min(song.bars - 1, Math.floor((song.bars * (e.clientX - box.left)) / box.width)),
+      false,
+    );
+  };
+  let mapSong, mapLane, mapBar;
+  function drawMap() {
+    if (!state.world || !overview.clientWidth) return;
+    if (
+      mapSong === song &&
+      mapLane === state.lane &&
+      mapBar === state.bar &&
+      overview.width === overview.clientWidth
+    )
+      return;
+    overview.width = overview.clientWidth;
+    overview.height = 48;
+    const g = overview.getContext('2d'),
+      dx = overview.width / song.bars;
+    g.fillStyle = '#081330';
+    g.fillRect(0, 0, overview.width, 48);
+    const riffs = new Map(song.riffs.map((r) => [r.id, r]));
+    song.lanes.forEach((l, i) =>
+      l.clips.forEach((c) => {
+        const r = riffs.get(c.riff);
+        g.fillStyle = ['#27896b', '#b1ac32', '#4baf37', '#468778', '#7a9447', '#83aa39'][
+          r.color % 6
+        ];
+        g.fillRect(c.bar * dx, i * 2, Math.max(1, r.bars * dx), 2 * (r.channels ?? 1));
+      }),
+    );
+    g.fillStyle = '#baff6b';
+    g.fillRect(Math.min(overview.width - 2, state.bar * dx), state.lane * 2, Math.max(2, dx), 2);
+    mapSong = song;
+    mapBar = state.bar;
+    mapLane = state.lane;
+  }
+  const horizontal = consoleScrollbar(host, viewport, false, () => width);
+  const vertical = consoleScrollbar(host, viewport, true, () => height);
   const locate = (el) => [Number(el.dataset.lane), Number(el.dataset.bar)];
   function button(label) {
     const el = document.createElement('button');
@@ -49,6 +97,9 @@ export function songGrid(host, actions, image) {
   }
   function render() {
     if (!song || !viewport.clientWidth || !viewport.clientHeight) return;
+    horizontal();
+    vertical();
+    drawMap();
     const left = Math.floor(viewport.scrollLeft / width),
       top = Math.floor(viewport.scrollTop / height),
       right = Math.min(maxBars, Math.ceil((viewport.scrollLeft + viewport.clientWidth) / width)),
@@ -81,6 +132,7 @@ export function songGrid(host, actions, image) {
         tick.textContent = b % 4 === 0 ? digits(b + 1) : '';
         if (!state.world && b % 4 !== 0) tick.textContent = String(b + 1);
         tick.classList.toggle('measure', b % 4 === 0);
+        if (tick.textContent && b % 4 === 0) lettering(tick, digits(b + 1), true);
         ticks.append(tick);
       }
       for (let lane = top; lane < bottom; lane++) {
@@ -91,6 +143,7 @@ export function songGrid(host, actions, image) {
           title = document.createElement('span');
         number.textContent = master ? ['V', 'R', 'T', 'K'][lane - 24] : digits(lane + 1, 2);
         title.textContent = master ? masterLanes[lane - 24] : laneTitles[lane];
+        lettering(number, number.textContent, !master);
         head.append(number, title);
         heads.append(head);
         const row = document.createElement('div');
@@ -108,6 +161,8 @@ export function songGrid(host, actions, image) {
             const kind = instrument(item.r);
             cell.dataset.instrument = kind;
             cell.title = item.r.name;
+            cell.draggable = true;
+            cell.dataset.clip = item.clip.id;
             cell.setAttribute('aria-description', item.r.name);
             if (kind === 'Keys' && item.r.color === 5) cell.classList.add('accent');
             if (item.clip.bar === b && item.owner === lane) {
@@ -184,7 +239,7 @@ export function songGrid(host, actions, image) {
     render();
   }
   viewport.addEventListener('scroll', render, { passive: true });
-  new ResizeObserver(() => size(Boolean(selected?.isConnected))).observe(viewport);
+  new ResizeObserver(() => size(false)).observe(viewport);
   cells.onclick = (e) => {
     const cell = e.target.closest('button');
     if (cell) actions.track(...locate(cell), true);
@@ -192,13 +247,93 @@ export function songGrid(host, actions, image) {
   cells.ondblclick = (e) => {
     if (e.target.closest('[data-instrument]')) actions.edit();
   };
+  let hold;
+  function releaseHold() {
+    if (hold) clearTimeout(hold.timer);
+    hold = null;
+  }
+  cells.addEventListener('pointerdown', (e) => {
+    releaseHold();
+    const cell = e.target.closest('button');
+    if (e.pointerType !== 'touch' || !cell) return;
+    const x = e.clientX,
+      y = e.clientY;
+    hold = {
+      x,
+      y,
+      timer: setTimeout(() => {
+        actions.track(...locate(cell), false);
+        actions.menu({ x, y, touch: true });
+        releaseHold();
+      }, 500),
+    };
+  });
+  cells.addEventListener('pointermove', (e) => {
+    if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 8) releaseHold();
+  });
+  for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'])
+    cells.addEventListener(event, releaseHold);
   cells.oncontextmenu = (e) => {
+    releaseHold();
     const cell = e.target.closest('button');
     if (!cell) return;
     e.preventDefault();
     e.stopPropagation();
     actions.track(...locate(cell), false);
-    actions.menu();
+    actions.menu({ x: e.clientX, y: e.clientY });
+  };
+  cells.ondragstart = (e) => {
+    const cell = e.target.closest('[data-clip]');
+    if (cell) {
+      const [lane, b] = locate(cell),
+        item = trackLayout(song)[lane][b];
+      e.dataTransfer.setData(
+        'application/x-pocket-clip',
+        JSON.stringify([cell.dataset.clip, lane - item.owner, b - item.clip.bar]),
+      );
+    }
+  };
+  cells.ondragover = (e) => {
+    if (
+      e.dataTransfer.types.some((t) =>
+        ['application/x-pocket-clip', 'application/x-pocket-riff'].includes(t),
+      )
+    )
+      e.preventDefault();
+  };
+  cells.ondrop = (e) => {
+    const cell = e.target.closest('button');
+    if (!cell) return;
+    const [lane, bar] = locate(cell),
+      riff = e.dataTransfer.getData('application/x-pocket-riff');
+    if (riff) {
+      e.preventDefault();
+      actions.dropRiff(riff, lane, bar);
+      return;
+    }
+    const data = e.dataTransfer.getData('application/x-pocket-clip');
+    if (!data) return;
+    try {
+      const [id, dy, dx] = JSON.parse(data);
+      if (
+        typeof id !== 'string' ||
+        !Number.isInteger(dy) ||
+        !Number.isInteger(dx) ||
+        lane < dy ||
+        bar < dx
+      )
+        return;
+      e.preventDefault();
+      actions.drop(id, lane - dy, bar - dx);
+    } catch {
+      return;
+    }
+  };
+  ruler.onclick = (e) => {
+    const b = Math.floor(
+      (viewport.scrollLeft + e.clientX - ruler.getBoundingClientRect().left) / width,
+    );
+    actions.track(state.lane, b, false);
   };
   labels.onclick = (e) => {
     const head = e.target.closest('button');

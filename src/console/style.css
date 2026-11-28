@@ -218,48 +218,6 @@ body.ps-mode {
   border: 1px solid #64777a;
 }
 
-.console-editor-bar {
-  display: none;
-}
-body.console-editor {
-  background: repeating-linear-gradient(164deg, #071824 0, #071824 2px, #0a202b 3px, #071824 8px);
-  min-height: 100dvh;
-}
-.console-editor > .console-header {
-  display: none;
-}
-.console-editor .console-editor-bar {
-  display: block;
-  position: relative;
-  width: min(100%, 820px);
-  margin: auto;
-  padding: 0;
-  background: #0a1720;
-}
-.console-editor-bar canvas {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-.console-editor-bar button {
-  position: absolute;
-  top: 12%;
-  height: 52%;
-  opacity: 0;
-  border: 0;
-  min-width: 0;
-  cursor: pointer;
-  background: transparent;
-}
-.console-editor-bar button:focus-visible {
-  opacity: 1;
-  outline: 2px solid #83e64a;
-}
-.console-editor .console-editor-bar ~ :is(#studio-pages, #machine) {
-  width: min(100%, 820px);
-  margin-inline: auto;
-  box-sizing: border-box;
-}
 .console-editor :is(#video-view, #mixer-view, .take) button {
   color: #e3f3ef;
   background: linear-gradient(#445861, #25343a);

@@ -1,6 +1,6 @@
 import { createSample, MAX_SECONDS, SAMPLE_RATES } from '../samples/model.js';
 import { writeSamples } from '../samples/store.js';
-import { node, button } from './arranger.js';
+import { node, button } from './controls.js';
 
 // File playback uses a blob URL; decode only when copying a selection into the sampler.
 export function sourcePlayer(host, changed, { ownerId = () => undefined } = {}) {

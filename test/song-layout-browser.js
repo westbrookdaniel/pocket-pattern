@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 
 export async function checkSongLayout(page, button) {
+  await page.evaluate(() => {
+    sessionStorage.setItem('pocket.display', 'workspace');
+    sessionStorage.setItem('pocket-studio.view', 'Song');
+  });
+  await page.reload();
+  assert.equal(await page.locator('.console-header,#song-view').count(), 0);
   const grid = page.locator('.song-scroll');
   const count = () => page.locator('.song-row').first().locator('button').count();
   const dimensions = async (width, height) => {
@@ -23,7 +29,63 @@ export async function checkSongLayout(page, button) {
   };
 
   const desktop = await dimensions(1366, 820);
+  await button('World view').focus();
+  await page.keyboard.press('Space');
+  await page.waitForFunction(
+    () => document.querySelector('.song-play').getAttribute('aria-pressed') === 'true',
+  );
+  assert.equal(await button('World view').getAttribute('aria-pressed'), 'false');
+  await page.keyboard.press('Space');
+  await page.waitForFunction(
+    () => document.querySelector('.song-play').getAttribute('aria-pressed') === 'false',
+  );
+  const target = button('Track 3, bar 3');
+  const bounds = await target.boundingBox();
+  await target.click({ button: 'right' });
+  const menu = page.getByRole('dialog', { name: 'Channel 03 · Bar 003' });
+  await menu.waitFor();
+  const at = await menu.boundingBox();
+  assert.ok(Math.abs(at.x - (bounds.x + bounds.width / 2)) < 10);
+  const blank = await page.locator('.song-row button[data-lane="0"][data-bar="0"]').boundingBox();
+  await page.mouse.click(blank.x + 4, blank.y + 4);
+  await menu.waitFor({ state: 'hidden' });
+  assert.equal(
+    await page.locator('.song-row [aria-current]').getAttribute('aria-label'),
+    'Track 3, bar 3',
+  );
+  const thumb = page.locator('.console-rail.horizontal .rail-track i');
+  const rect = await thumb.boundingBox();
+  await page.mouse.move(rect.x + 5, rect.y + 5);
+  await page.mouse.down();
+  await page.mouse.move(rect.x + 170, rect.y + 5);
+  await page.mouse.up();
+  assert.ok((await grid.evaluate((el) => el.scrollLeft)) > 1000);
+  const rail = page.getByRole('scrollbar', { name: 'Scroll bars' });
+  await rail.focus();
+  await page.keyboard.press('Home');
+  await button('Track 1, bar 1').waitFor();
+  await button('Track 2, bar 2').dragTo(button('Track 7, bar 4'));
+  assert.equal(await button('Track 6, bar 3').getAttribute('title'), 'Sync pulse');
+  await page.keyboard.press('Control+z');
+  assert.equal(await button('Track 1, bar 1').getAttribute('title'), 'Sync pulse');
   const phone = await dimensions(390, 844);
+  const cdp = await page.context().newCDPSession(page);
+  const cell = await button('Track 2, bar 2').boundingBox();
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ x: cell.x + 10, y: cell.y + 10 }],
+  });
+  await page.getByRole('dialog', { name: 'Channel 02 · Bar 002' }).waitFor();
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await page.waitForTimeout(100);
+  assert.ok(await page.getByRole('dialog').isVisible());
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ x: 10, y: 18 }],
+  });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await page.getByRole('dialog').waitFor({ state: 'hidden' });
+  await cdp.detach();
   assert.ok(desktop > phone * 2);
   assert.equal(await page.locator('.ps-pad').isVisible(), false);
   await button('Song track').focus();

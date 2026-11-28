@@ -1,4 +1,4 @@
-import { node, button } from './arranger.js';
+import { node, button } from './controls.js';
 import { limits, modes } from './project.js';
 import { conductor, reverbRoomLabel, reverbRooms } from '../sequencer/conductor.js';
 export function mixer(host, s, laneId, change, select, live) {

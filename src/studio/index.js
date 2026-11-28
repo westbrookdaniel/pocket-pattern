@@ -4,9 +4,7 @@ import { sourcePlayer } from './source-player.js';
 import { mountExchange } from './exchange.js';
 import { defaultJamMix } from './jam-settings.js';
 import { writePerformance } from './performance.js';
-import { cloneRegion, splitRegion, joinNext } from './regions.js';
 import { projectFile, readProject, referencedSampleIds } from './project-file.js';
-import { areaControls } from './area.js';
 import { conductor } from '../sequencer/conductor.js';
 import shell from './shell.html' with { type: 'text' };
 
@@ -17,11 +15,10 @@ import {
   compileSong,
   emptySong,
   makeLane,
-  placeClip,
   captureRiff,
 } from './project.js';
 import { factoryRiffs } from './factory.js';
-import { arrange, palette, button } from './arranger.js';
+import { button } from './controls.js';
 import { riffEditor, blankRiff } from './riff.js';
 import { mixer } from './mixer.js';
 import { visuals } from './visuals.js';
@@ -58,6 +55,7 @@ export function startStudio(voice) {
     selection = {},
     player = null,
     generation = 0,
+    starting = false,
     ctx,
     sampleList = [],
     samplePanel,
@@ -108,6 +106,7 @@ export function startStudio(voice) {
   }
   function stop() {
     generation++;
+    starting = false;
     player?.stop();
     player = null;
     pendingPreview++;
@@ -137,10 +136,6 @@ export function startStudio(voice) {
     $('song-time').textContent =
       String(Math.floor(secs / 60)).padStart(2, '0') + ':' + String(secs % 60).padStart(2, '0');
     if (page === 'Video') drawVideo?.(pos);
-    if (player && document.body.classList.contains('console-editor')) consoleView?.sync();
-    if (page === 'Song' && !document.body.classList.contains('ps-mode'))
-      for (const b of $('timeline').querySelectorAll('.ruler'))
-        b.classList.toggle('cursor', Number(b.textContent) === bar + 1);
   }
   function tick() {
     if (!player) return;
@@ -174,6 +169,7 @@ export function startStudio(voice) {
     stop();
     voice.stop();
     const id = generation;
+    starting = true;
     try {
       const context = await audio(),
         music = await score();
@@ -201,6 +197,8 @@ export function startStudio(voice) {
       tick();
     } catch (e) {
       if (id === generation) fail(e);
+    } finally {
+      if (id === generation) starting = false;
     }
   }
   function playNext() {
@@ -230,6 +228,12 @@ export function startStudio(voice) {
   }
   function nav(next) {
     if (!views.includes(next)) next = 'Song';
+    if (next === 'Song' && consoleView?.inPanel()) return consoleView.returnSong(selection.riffId);
+    if (consoleView?.inPanel()) {
+      try {
+        sessionStorage.setItem('pocket.console-panel', next);
+      } catch {}
+    }
     if (page === 'Voice' && next !== 'Voice' && voice.busy()) {
       alert('Finish or cancel the microphone take before leaving Voice.');
       return;
@@ -247,13 +251,8 @@ export function startStudio(voice) {
     if (page === 'Voice' && next !== 'Voice') voice.stop();
     page = next;
     alert('');
-    try {
-      sessionStorage.setItem('pocket-studio.view', next);
-    } catch {}
     $('machine').hidden = page !== 'Voice';
     $('studio-pages').classList.toggle('in-voice', page === 'Voice');
-    for (const tab of document.querySelectorAll('.modes button'))
-      tab.setAttribute('aria-current', tab.textContent === next ? 'page' : 'false');
     for (const p of document.querySelectorAll('.studio-page'))
       p.hidden = p.id !== page.toLowerCase() + '-view';
     if (page === 'Samples') samplePanel?.refresh();
@@ -273,25 +272,6 @@ export function startStudio(voice) {
       selectRiff(r.id, false);
       nav('Riff');
     }
-  }
-  function place(l, r, b, movingId = null) {
-    if (!r) return alert('Choose a riff in the library first.');
-    let placed;
-    if (
-      change('place riff', (s) => {
-        placed = placeClip(s, l, r, b, movingId);
-      })
-    ) {
-      select(l, placed.id, b);
-    }
-  }
-  function select(l, id, bar) {
-    selection.laneId = l;
-    selection.clipId = id;
-    selection.bar = bar;
-    const clip = state.song.lanes.find((x) => x.id === l)?.clips.find((x) => x.id === id);
-    if (clip) selectRiff(clip.riff, false);
-    render();
   }
   let keepingJam = false;
   const jamPage = jam($('jam-view'), {
@@ -348,50 +328,12 @@ export function startStudio(voice) {
     selection.bar = Math.min(selection.bar, page === 'Video' ? MAX_SONG_BARS - 1 : s.bars - 1);
     const c = l.clips.find((c) => c.id === selection.clipId);
     if (!s.riffs.some((r) => r.id === selection.riffId)) selectRiff(s.riffs[0]?.id, false);
-    const switcher = $('project-switch');
-    const titles = state.songs;
-    if (
-      titles.length !== switcher.options.length ||
-      titles.some(
-        (p, i) => switcher.options[i]?.value !== p.id || switcher.options[i]?.text !== p.name,
-      )
-    )
-      switcher.replaceChildren(...titles.map((p) => new Option(p.name, p.id)));
-    switcher.value = s.id;
     $('song-name').value = s.name;
     $('song-bpm').value = s.bpm;
     $('project-undo').disabled = !state.past.length;
     $('project-redo').disabled = !state.future.length;
     $('song-play').disabled = page === 'Jam' || (page === 'Voice' && voice.busy());
-    if (page === 'Song') {
-      drawArea();
-      if (!document.body.classList.contains('ps-mode'))
-        arrange($('timeline'), s, selection, { select, seek, place, edit: editRiff });
-      palette($('riff-palette'), s, selection.riffId, (id) => {
-        selection.clipId = null;
-        selectRiff(id);
-      });
-      $('channel-count').textContent = s.lanes.length + ' / 24 channels · ' + s.bars + ' bars';
-      $('add-channel').disabled = s.lanes.length >= 24;
-      $('extend-song').disabled = s.bars >= MAX_SONG_BARS;
-      const r = s.riffs.find((r) => r.id === (c?.riff ?? selection.riffId));
-      $('selection-name').textContent = c
-        ? r.name + ' · ' + l.name + ' · Bar ' + (c.bar + 1)
-        : (r?.name ?? l.name);
-      for (const id of [
-        'clip-transpose',
-        'clip-gain',
-        'clip-gain-end',
-        'repeat-clip',
-        'remove-clip',
-        'region-action',
-      ])
-        $(id).disabled = !c;
-      $('clip-transpose').value = c?.transpose ?? 0;
-      $('clip-gain').value = Math.round((c?.gain ?? 1) * 100);
-      $('clip-gain-end').value = Math.round((c?.gainEnd ?? c?.gain ?? 1) * 100);
-      $('edit-riff').disabled = !r;
-    } else if (page === 'Riff') {
+    if (page === 'Riff') {
       riffEditor($('riff-view'), s, view, {
         change,
         choose: selectRiff,
@@ -481,8 +423,6 @@ export function startStudio(voice) {
       fail(e);
     }
   }
-  const currentClip = (s) =>
-    s.lanes.find((x) => x.id === selection.laneId)?.clips.find((x) => x.id === selection.clipId);
   function fileActionAllowed() {
     if (page === 'Jam' && jamPage.isRecording()) {
       alert('Keep or discard the Jam recording first.');
@@ -501,67 +441,6 @@ export function startStudio(voice) {
     $('song-loop').ariaPressed = String(loop);
     if (player) start();
   };
-  $('song-name').onchange = () => {
-    const v = $('song-name').value.trim();
-    change('rename song', (s) => (s.name = v));
-  };
-  $('song-bpm').onchange = () => {
-    const v = $('song-bpm').valueAsNumber;
-    change('song tempo', (s) => (s.bpm = v));
-  };
-  $('add-channel').onclick = () =>
-    change('add channel', (s) =>
-      s.lanes.push(makeLane('Channel ' + String(s.lanes.length + 1).padStart(2, '0'))),
-    );
-  $('extend-song').onclick = () =>
-    change('extend song', (s) => (s.bars = Math.min(MAX_SONG_BARS, s.bars + 4)));
-  $('edit-riff').onclick = () => editRiff(selection.riffId);
-  $('new-riff').onclick = addRiff;
-  $('remove-clip').onclick = () =>
-    change('remove region', (s) => {
-      const l = s.lanes.find((x) => x.id === selection.laneId);
-      l.clips = l.clips.filter((x) => x.id !== selection.clipId);
-    });
-  $('repeat-clip').onclick = () => {
-    const c = currentClip(state.song);
-    if (!c) return;
-    let copy;
-    if (
-      change('duplicate region', (s) => {
-        copy = placeClip(
-          s,
-          selection.laneId,
-          c.riff,
-          c.bar + s.riffs.find((r) => r.id === c.riff).bars,
-        );
-        copy.transpose = c.transpose;
-        copy.gain = c.gain;
-        if (c.gainEnd !== undefined) copy.gainEnd = c.gainEnd;
-      })
-    )
-      select(selection.laneId, copy.id, copy.bar);
-  };
-  $('region-action').onchange = (e) => {
-    const op = e.target.value;
-    e.target.value = '';
-    change(op + ' region', (s) => {
-      if (op === 'clone') cloneRegion(s, selection.laneId, selection.clipId);
-      else if (op === 'split') splitRegion(s, selection.laneId, selection.clipId, 1);
-      else if (op === 'join') joinNext(s, selection.laneId, selection.clipId);
-    });
-    const c = currentClip(state.song);
-    if (c) selectRiff(c.riff);
-  };
-  $('clip-transpose').onchange = () => {
-    const v = $('clip-transpose').valueAsNumber;
-    change('transpose region', (s) => (currentClip(s).transpose = v));
-  };
-  $('clip-gain').onchange = () => {
-    const v = $('clip-gain').valueAsNumber / 100;
-    change('region gain', (s) => (currentClip(s).gain = v));
-  };
-  $('clip-gain-end').onchange = () =>
-    change('region fade', (s) => (currentClip(s).gainEnd = $('clip-gain-end').valueAsNumber / 100));
   for (const operation of ['undo', 'redo'])
     $('project-' + operation).onclick = () => {
       stop();
@@ -574,11 +453,6 @@ export function startStudio(voice) {
     reset();
     nav('Song');
   }
-  $('project-switch').onchange = () => {
-    if (!fileActionAllowed()) return render();
-    const id = $('project-switch').value;
-    changeActive(() => state.activate(id));
-  };
   const history = $('song-history-dialog');
   $('song-history').onclick = () => {
     if (!fileActionAllowed()) return;
@@ -698,13 +572,13 @@ export function startStudio(voice) {
         selectRiff(r.id, false);
         selection.clipId = null;
         nav('Song');
+        consoleView?.selectLibrary(r.id);
         alert('Choose an empty bar to place ' + r.name + '.');
       }
     } catch (e) {
       voice.message(e.message);
     }
   };
-  for (const v of views) document.querySelector('.modes').append(button(v, () => nav(v)));
   document.addEventListener('visibilitychange', () => {
     if (page === 'Jam') {
       if (document.hidden) jamPage.pause();
@@ -715,13 +589,6 @@ export function startStudio(voice) {
     stop();
     samplePanel?.stop();
     jamPage.stop();
-  });
-  const drawArea = areaControls($('area-controls'), {
-    current: () => state.song,
-    selection: () => selection,
-    change,
-    select,
-    report: alert,
   });
   reset();
   const ownerId = () => state.song.id;
@@ -774,11 +641,7 @@ export function startStudio(voice) {
     onImport: refreshSamples,
   });
   $('exchange-components').onclick = () => exchange.show();
-  let previous;
-  try {
-    previous = sessionStorage.getItem('pocket-studio.view');
-  } catch {}
-  nav(previous ?? 'Song');
+  nav('Song');
   function stopPreview() {
     pendingPreview++;
     preview?.stop();
@@ -850,7 +713,7 @@ export function startStudio(voice) {
     status: () => $('studio-status').textContent,
     position: () => player?.position() ?? null,
     play: (bar) => {
-      if (player) stop();
+      if (player || starting) stop();
       else {
         selection.bar = bar;
         start();
@@ -866,6 +729,16 @@ export function startStudio(voice) {
       jamPage.render();
     },
     jamRecord: (asNew) => jamPage.record(asNew),
+    looping: () => loop,
+    selectedRiff: () => selection.riffId,
+    selectLane: (lane) => {
+      selection.laneId = state.song.lanes[lane]?.id ?? state.song.lanes[0].id;
+    },
+    selectRiff: (id, channel, bar) => {
+      selectRiff(id, false);
+      view.channel = channel ?? 0;
+      view.riffBar = bar ?? 0;
+    },
     selectVideo: (bar, layer) => {
       selection.bar = bar;
       videoState.layer = layer;

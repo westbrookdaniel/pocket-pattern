@@ -26,7 +26,7 @@ export async function checkReload(page) {
     await unlock();
     await click('History');
     await click('Recover');
-    await click('◁ Song track');
+    await click('Song track');
     await lock('pocket-studio.library.v1');
     await click('Set tempo');
     await page.getByRole('spinbutton').fill('193');

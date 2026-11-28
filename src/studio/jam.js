@@ -1,5 +1,5 @@
 import { assignment, defaultJamMix } from './jam-settings.js';
-import { button, node } from './arranger.js';
+import { button, node } from './controls.js';
 import { riffSong } from './project.js';
 import { playSong } from '../studio-audio/index.js';
 const keyBanks = ['1234', 'qwer', 'asdf', 'zxcv'];

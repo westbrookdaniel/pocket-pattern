@@ -1,4 +1,4 @@
-import { node, button } from './arranger.js';
+import { node, button } from './controls.js';
 import css from './exchange.css' with { type: 'text' };
 import { emptySong, uid, validSong } from './project.js';
 import { playerTemplate, templateRiffs, validateTemplates } from './jam-templates.js';

@@ -1,3 +1,4 @@
+import { navigate, switchSong } from './console-nav.js';
 import { checkSongLayout } from './song-layout-browser.js';
 import { checkReload } from './reload-browser.js';
 import { checkAudit } from './audit-browser.js';
@@ -39,13 +40,8 @@ async function session(wav, run, consoleMode = false) {
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(url);
     if (!consoleMode) {
-      await page.getByRole('button', { name: 'Options', exact: true }).click();
-      await page.getByRole('button', { name: 'Studio workspace', exact: true }).click();
-      await page.getByLabel('Switch song').selectOption({ label: 'Night Transit' });
-      await page
-        .getByRole('navigation', { name: 'Studio views' })
-        .getByRole('button', { name: 'Voice', exact: true })
-        .click();
+      await switchSong(page, 'Night Transit');
+      await navigate(page, 'Voice');
     }
     const button = (name) => page.getByRole('button', { name, exact: true });
     await run(page, button);

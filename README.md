@@ -21,7 +21,7 @@ In the library, left/right changes instrument group, up/down highlights a riff, 
 
 Jam supports four standard-mapping browser controllers. Face buttons play riffs, Start with a face button latches, shoulder buttons trigger additional riffs, and left/right temporarily substitutes a break. The centre pad in each quadrant opens button assignments and melody mode. Pointer and keyboard pads toggle. Select opens the Jam menu to record and keep the performance.
 
-Options opens the voice recorder, mixer or full studio workspace. **Return to console** switches back. The CD player accepts local audio. Press its red record button to mark a sample start, then press it again to copy the played section. Source audio stays on the device.
+Options opens Voice, Mixer, sample, riff and video parameters inside the console. Song memory, History and component exchange live under Files. On Song, right-click or touch and hold a cell for its actions, drag a region to move it, or use the green rails to scroll. Space starts or stops playback, Enter activates the focused control and Escape or an outside click dismisses menus. The CD player accepts local audio. Press its red record button to mark a sample start, then press it again to copy the played section. Source audio stays on the device.
 
 ## Run
 

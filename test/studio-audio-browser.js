@@ -1,12 +1,10 @@
+import { navigate } from './console-nav.js';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
 export async function checkMasterMixer(page) {
-  await page
-    .getByRole('navigation', { name: 'Studio views' })
-    .getByRole('button', { name: 'Mixer' })
-    .click();
+  await navigate(page, 'Mixer');
   const panel = page.locator('.conductor-panel');
   await panel.getByText('Master automation', { exact: true }).click();
   await panel.getByLabel('Ramp to BPM', { exact: true }).fill('155');

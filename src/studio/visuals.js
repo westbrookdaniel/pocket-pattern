@@ -1,7 +1,7 @@
 import { chaseEditor } from './chases.js';
 import { chasePlayer } from './chase-playback.js';
 import { colors, shapes } from './project.js';
-import { node, button } from './arranger.js';
+import { node, button } from './controls.js';
 const lanes = [
   'Scene 1',
   'Scene 2',

@@ -5,7 +5,7 @@ export function editorController(back) {
     frame;
   function poll(now) {
     frame = requestAnimationFrame(poll);
-    if (document.hidden) return;
+    if (document.hidden || document.querySelector('.ps-popup:not([hidden])')) return;
     const dialog = document.querySelector('dialog[open]');
     if (!dialog && !document.body.classList.contains('console-editor')) {
       previous.clear();

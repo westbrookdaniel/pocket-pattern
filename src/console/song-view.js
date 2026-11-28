@@ -1,4 +1,5 @@
 import { background, digits, modes, projectLevels, symbol, tileGlyph } from './paint.js';
+import { lettering } from './lettering.js';
 import { songGrid } from './song-grid.js';
 
 // Rasterize the original console artwork once. Buttons, labels and focus are native HTML.
@@ -25,7 +26,7 @@ export function songView(frame, actions) {
       <nav class="song-modes song-shell" aria-label="Console screens"></nav>
       <div class="song-transport song-shell">
         <button class="song-tempo" type="button" aria-label="Set tempo"><span class="song-leds" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span><b></b> BPM</span></button>
-        <div class="song-lcd"><strong></strong><span><b></b> <time></time></span></div>
+        <div class="song-lcd"><strong></strong><span><b aria-label="Bar"></b> <time></time></span></div>
         <div class="song-levels" role="img" aria-label="Project usage for samples, riffs, video and arrangement" title="Project usage · samples / riffs / video / arrangement"><i></i><i></i><i></i><i></i></div>
         <button class="song-play" type="button" aria-label="Start or stop playback"></button>
       </div>
@@ -36,8 +37,14 @@ export function songView(frame, actions) {
         <div class="song-actions"><button type="button" data-action="library">Riff library</button><button type="button" data-action="world" aria-pressed="false">World view</button><button type="button" data-action="menu" aria-label="Screen menu">Menu ▾</button></div>
       </header>
       <div class="song-timeline"></div>
-    </section>`;
+    </section><section class="console-panel song-shell" hidden><header class="panel-console-title"><h2></h2><button type="button">Back</button></header></section>`;
   frame.prepend(root);
+  root.querySelector('.song-play').before(document.querySelector('#output-meter'));
+  const panelHost = root.querySelector('.console-panel'),
+    deck = root.querySelector('.song-deck');
+  const panelTitle = panelHost.querySelector('h2');
+  panelHost.querySelector('button').onclick = actions.back;
+  panelHost.append(document.querySelector('#studio-pages'), document.querySelector('#machine'));
   root.style.setProperty('--song-texture', 'url(' + bitmap(480, 360, background) + ')');
   const nav = root.querySelector('nav');
   const labels = ['Song', 'Video', 'Jam', 'Files', 'CD', 'Options'];
@@ -50,7 +57,9 @@ export function songView(frame, actions) {
     icon.alt = '';
     const art = [false, true].map((lit) => bitmap(28, 30, (g) => symbol(g, i, 0, 0, lit)));
     icon.src = art[0];
-    button.append(icon, document.createTextNode(labels[i]));
+    const caption = document.createElement('span');
+    lettering(caption, labels[i]);
+    button.append(icon, caption);
     button.onclick = () => actions.mode(i);
     nav.append(button);
     return { button, icon, art };
@@ -69,7 +78,7 @@ export function songView(frame, actions) {
   tempo.onclick = actions.tempo;
   play.onclick = actions.play;
   root.querySelector('[data-action=library]').onclick = actions.library;
-  root.querySelector('[data-action=menu]').onclick = actions.menu;
+  root.querySelector('[data-action=menu]').onclick = () => actions.menu();
   world.onclick = actions.world;
   const tileImages = new Map();
   const grid = songGrid(root.querySelector('.song-timeline'), actions, (kind, variant) => {
@@ -86,9 +95,23 @@ export function songView(frame, actions) {
   }
   return {
     root,
-    render({ song, s, pos, clock, status, detail, samples }) {
+    render({ song, s, pos, clock, status, detail, samples, panel }) {
+      tempo.ariaLabel = panel ? 'Set song tempo' : 'Set tempo';
+      if (panel)
+        lettering(
+          panelTitle,
+          {
+            Voice: 'Voice recorder',
+            Mixer: 'Channel mixer',
+            Video: 'Video parameters',
+            Samples: 'Sample parameters',
+            Riff: 'Riff parameters',
+          }[panel] ?? panel,
+        );
+      panelHost.hidden = !panel;
+      deck.hidden = Boolean(panel);
       icons.forEach(({ button, icon, art }, i) => {
-        const active = i === s.tab;
+        const active = i === (panel ? ({ Video: 1, Riff: 0 }[panel] ?? 5) : s.tab);
         if (button.hasAttribute('aria-current') !== active) {
           if (active) button.setAttribute('aria-current', 'page');
           else button.removeAttribute('aria-current');
@@ -99,21 +122,21 @@ export function songView(frame, actions) {
         levels[i].style.setProperty('--fill', Math.max(6, value * 100) + '%'),
       );
       label(name, song.name);
-      label(bar, 'BAR ' + digits(s.bar + 1));
+      lettering(bar, digits(s.bar + 1), true);
       label(
         time,
         elapsed(clock.secondsAt(pos ?? s.bar)) + ' / ' + elapsed(clock.secondsAt(song.bars)),
       );
-      label(bpm, String(song.bpm));
+      lettering(bpm, String(song.bpm), true);
       leds.forEach((led, i) =>
         led.classList.toggle('lit', pos !== null && Math.floor(pos * 4) % 4 === i),
       );
       label(play, pos === null ? '▶ Play' : '■ Stop');
       play.setAttribute('aria-pressed', String(pos !== null));
-      label(title, s.world ? 'World view' : 'Song track');
+      lettering(title, s.world ? 'World view' : 'Song track');
       label(selection, status || detail || '');
       world.setAttribute('aria-pressed', String(s.world));
-      grid.update(song, s);
+      if (!panel) grid.update(song, s);
     },
   };
 }
