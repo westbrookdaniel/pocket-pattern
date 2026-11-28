@@ -12,7 +12,6 @@
   aspect-ratio: auto;
   overflow: hidden;
 }
-.song-mode :is(.ps-pixels, .ps-pad),
 .song-mode .ps-frame > .ps-popup[hidden] {
   display: none;
 }

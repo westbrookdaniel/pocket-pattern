@@ -1,6 +1,6 @@
 # Pocket Pattern
 
-A browser recreation of the PlayStation Music 2000 editor. Song track uses a responsive HTML toolbar, menus and a scrollable timeline. Larger windows show more bars and channels. World view fits smaller cells in the same space. The other console screens retain the 480 × 360 canvas and controller strip. The coloured tiles, sample waveform, counters, menus and song data are all live. The graphics are drawn locally. Original screenshots appear in the separate [comparison gallery](http://localhost:4178/review/).
+A browser recreation of the PlayStation Music 2000 editor. All screens share a responsive HTML console with a song transport and editor switcher. The timeline shows more bars and channels as the window grows. The waveforms, graphs, video preview and bitmap artwork are drawn locally. Original screenshots appear in the separate [comparison gallery](http://localhost:4178/review/).
 
 ## Play
 
@@ -8,20 +8,24 @@ On a fresh library, **Start / Space** plays Ion Drive, a 32-bar demo with multi-
 
 | Original control | Browser | Action on the song track |
 | --- | --- | --- |
-| Directional pad | Arrow keys or the four arrows below the display | Move the cursor across 24 channels and 999 bars |
-| Cross | X, Enter, or click | Pick up the riff under the cursor or place the loaded riff |
+| Directional pad | Arrow keys | Move the cursor across 24 channels and 999 bars |
+| Cross | X or Enter on the grid | Pick up the riff under the cursor or place the loaded riff |
 | Circle | C, right-click, or Menu | Open the current screen’s commands |
 | Triangle | Escape or Back | Leave the menu or editor |
 | Square | Delete | Remove a riff or note |
-| Start | Space or Play | Play from the cursor, audition the highlighted library riff, or audition the edited riff |
+| Start | Space or Play | Play from the cursor. Space in the library auditions the highlighted riff |
 | L1 / R1 / R2 | L / R / P | Open the library, riff editor, or palette |
 | Select | A | Mark the first and last corners of an area to cut or copy |
 
-In the library, left/right changes instrument group, up/down highlights a riff, Start auditions and Cross loads it. Song → World view displays 24 channels and 50 bars. In the riff editor the blue selectors along the bottom change the active channel. The right-hand graphs open volume, pan and pitch envelopes. Click the graph to add or adjust a point, or choose a preset. The same envelopes drive live playback and WAV export.
+In the library, left/right changes instrument group, up/down highlights a riff, Start auditions and Cross loads it. World view uses smaller cells and adds a song overview. In the piano roll, choose the channel and instrument above the notes. The envelope controls open volume, pan and pitch graphs. Click the graph to add or adjust a point, or choose a preset. The same envelopes drive live playback and WAV export.
 
-Jam supports four standard-mapping browser controllers. Face buttons play riffs, Start with a face button latches, shoulder buttons trigger additional riffs, and left/right temporarily substitutes a break. The centre pad in each quadrant opens button assignments and melody mode. Pointer and keyboard pads toggle. Select opens the Jam menu to record and keep the performance.
+Jam supports four standard-mapping browser controllers. Face buttons play riffs, Start with a face button latches, shoulder buttons trigger additional riffs, and left/right temporarily substitutes a break. Assign opens the button assignments and melody mode for each player. Pointer and keyboard pads toggle. Select opens the Jam menu to record and keep the performance.
 
-Options opens Voice, Mixer, sample, riff and video parameters inside the console. Song memory, History and component exchange live under Files. On Song, right-click or touch and hold a cell for its actions, drag a region to move it, or use the green rails to scroll. Space starts or stops playback, Enter activates the focused control and Escape or an outside click dismisses menus. The CD player accepts local audio. Press its red record button to mark a sample start, then press it again to copy the played section. Source audio stays on the device.
+Use **Editors** to open Voice, Mixer, Samples, Riff or Video. Options also includes recording, mixing and parameter editors. The transport provides Return to start, Play/Stop, Record and Cycle. Record on Song opens the vocal recorder. On the piano roll it records a live performance, and on Jam it captures pad triggers.
+
+**1** selects Pointer and **2** selects Pencil. Shift-click or drag across empty space with Pointer to select multiple regions. Drag to move them, or hold Option/Alt while dragging to make independently editable copies. Cmd/Ctrl-X, C, V and D cut, copy, paste and duplicate. Pencil draws a region across a range of bars. Double-click a region to open the piano roll, where Pencil draws notes and dragging the right edge adjusts duration.
+
+ Song memory, History and component exchange live under Files. On Song, right-click or touch and hold a cell for its actions, drag a region to move it, or use the green rails to scroll. Space starts or stops playback, Enter activates the focused control and Escape or an outside click dismisses menus. The CD player accepts local audio. Press its red record button to mark a sample start, then press it again to copy the played section. Source audio stays on the device.
 
 ## Run
 
@@ -46,7 +50,7 @@ Open [localhost:4178](http://localhost:4178). The server binds to loopback. Use 
 | Jam | Four local players can trigger overlapping riff loops with pointer, keyboard or controller. Pad assignments persist per song. Record a performance and keep it as editable channel regions. |
 | Voice | Beatbox drums or sing lead/bass, review the tempo and detected notes, then send the result to the riff library. |
 
-The header switches between locally saved songs. **History** restores edits from the current visit and recovers deleted songs. **Save project** bundles the arrangement, note edits, mix, jam assignments, video cues and project-owned or referenced sample audio in a portable file. **Export WAV** renders stereo 44.1 kHz, 16-bit audio, including effects and automation, for the full 999-bar arrangement. Compatible browsers also offer **Stream WAV to disk**.
+The Files screen switches between locally saved songs. **History** restores edits from the current visit and recovers deleted songs. **Save project** bundles the arrangement, note edits, mix, jam assignments, video cues and project-owned or referenced sample audio in a portable file. **Export WAV** renders stereo 44.1 kHz, 16-bit audio, including effects and automation, for the full 999-bar arrangement. Compatible browsers also offer **Stream WAV to disk**.
 
 Use **Screen menu → Browse styles** to audition genre riffs. In the riff editor, **Real-time recording** captures Cross or the X key against the looping riff. Release to set the length and press Start or Space to keep. In step entry, hold Cross and move right to extend a note. **AM channel** adds a silent modulation channel for the selected carrier. **Note parameters** includes effects and a programmable repeat pattern.
 

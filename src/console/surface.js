@@ -1,86 +1,21 @@
 import { consoleScrollbar } from './scrollbar.js';
 import { lettering } from './lettering.js';
-// A low-resolution CRT surface with keyboard- and pointer-accessible hit targets.
+// Native popup layer shared by every editor.
 export function surface() {
   const host = document.createElement('section');
   host.id = 'ps-console';
   host.setAttribute('aria-label', 'Music console');
+  host.className = 'song-mode';
   host.innerHTML =
-    '<div class="ps-frame"><div class="ps-pixels"><canvas width="480" height="360" aria-hidden="true"></canvas><div class="ps-hotspots"></div><section class="ps-popup" role="dialog" hidden></section></div></div><nav class="ps-pad" aria-label="Console controls"></nav><output class="ps-reader" aria-live="polite"></output>';
+    '<div class="ps-frame"><section class="ps-popup" role="dialog" aria-modal="true" hidden></section></div><output class="ps-reader" aria-live="polite"></output>';
   document.body.prepend(host);
   const frame = host.querySelector('.ps-frame'),
-    pixels = host.querySelector('.ps-pixels'),
-    targets = host.querySelector('.ps-hotspots'),
     popup = host.querySelector('.ps-popup'),
-    reader = host.querySelector('output'),
-    g = host.querySelector('canvas').getContext('2d');
-  new ResizeObserver(
-    () => (pixels.style.transform = 'scale(' + frame.clientWidth / 480 + ')'),
-  ).observe(frame);
-  const pad = host.querySelector('.ps-pad');
-  function control(symbol, title, name, fn) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.title = name;
-    b.ariaLabel = name;
-    const i = document.createElement('i');
-    i.textContent = symbol;
-    const span = document.createElement('span');
-    span.textContent = title;
-    b.append(i, span);
-    b.onclick = fn;
-    pad.append(b);
-    return b;
-  }
-  let zones = [],
-    signature = '',
-    buttons = [],
+    reader = host.querySelector('output');
+  let songRoot,
+    restoreFocus,
+    menuObserver,
     menu = null;
-  function hit(x, y, w, h, label, fn) {
-    zones.push({ x, y, w, h, label, fn });
-  }
-  function flush() {
-    const id = zones.map((z) => [z.x, z.y, z.w, z.h, z.label].join(',')).join('|');
-    if (id === signature) return;
-    signature = id;
-    const found = document.activeElement?.dataset.zone;
-    buttons = zones.map((z, i) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.tabIndex = z.y < 66 ? 0 : -1;
-      b.title = z.label;
-      b.ariaLabel = z.label;
-      b.dataset.zone = z.label;
-      Object.assign(b.style, {
-        left: z.x + 'px',
-        top: z.y + 'px',
-        width: z.w + 'px',
-        height: z.h + 'px',
-      });
-      b.onclick = (e) => {
-        const r = pixels.getBoundingClientRect();
-        zones[i]?.fn(
-          e,
-          e.detail
-            ? {
-                x: ((e.clientX - r.left) * 480) / r.width,
-                y: ((e.clientY - r.top) * 360) / r.height,
-              }
-            : { x: z.x + z.w / 2, y: z.y + z.h / 2 },
-        );
-      };
-      return b;
-    });
-    targets.replaceChildren(...buttons);
-    if (found) buttons.find((b) => b.dataset.zone === found)?.focus({ preventScroll: true });
-  }
-  let songRoot, restoreFocus, menuObserver;
-  function songMode(active) {
-    if (host.classList.contains('song-mode') === active) return;
-    host.classList.toggle('song-mode', active);
-    (active ? frame : pixels).append(popup);
-    songRoot = active ? frame.querySelector('.song-console') : null;
-  }
   let pendingPoint = null,
     point = null;
   function positionPopup() {
@@ -88,9 +23,7 @@ export function surface() {
     const rect = frame.getBoundingClientRect();
     if (point) {
       const parent = popup.parentElement.getBoundingClientRect();
-      const scale = songRoot ? 1 : parent.width / 480;
-      if (!scale) return;
-      const gap = 5 * scale;
+      const gap = 5;
       if (songRoot) {
         const above = point.y - parent.top,
           below = parent.bottom - point.y;
@@ -105,19 +38,19 @@ export function surface() {
             at + size + gap <= base + length ? at - base : at - base - size,
             length - size - gap,
           ),
-        ) / scale;
+        );
       popup.style.left = axis(point.x, bounds.width, parent.left, parent.width) + 'px';
       const y = point.y + gap;
       popup.style.top =
         (y + bounds.height <= parent.bottom
-          ? (y - parent.top) / scale
+          ? y - parent.top
           : Math.max(
               gap,
               Math.min(
                 point.y - parent.top - bounds.height - gap,
                 parent.height - bounds.height - gap,
               ),
-            ) / scale) + 'px';
+            )) + 'px';
       popup.style.right = 'auto';
       return;
     }
@@ -146,7 +79,6 @@ export function surface() {
           }
         }
         if (!menu || popup.contains(e.target) || e.target.closest('dialog[open]')) return;
-        if (!songRoot && e.target.closest('.ps-pad')) return;
         e.preventDefault();
         e.stopImmediatePropagation();
         if (name === 'click' || name === 'contextmenu')
@@ -175,8 +107,11 @@ export function surface() {
     point = anchor;
     popup.classList.toggle('at-pointer', Boolean(point));
     restoreFocus = opener;
-    targets.inert = true;
-    if (songRoot) songRoot.inert = true;
+    songRoot = frame.querySelector('.song-console');
+    if (songRoot) {
+      songRoot.inert = true;
+      songRoot.setAttribute('aria-hidden', 'true');
+    }
     popup.hidden = false;
     positionPopup();
   }
@@ -197,9 +132,12 @@ export function surface() {
     point = pendingPoint = null;
     popup.removeAttribute('style');
     popup.hidden = true;
-    targets.inert = false;
+
     popup.replaceChildren();
-    if (songRoot) songRoot.inert = false;
+    if (songRoot) {
+      songRoot.inert = false;
+      songRoot.removeAttribute('aria-hidden');
+    }
     if (restoreFocus?.isConnected) restoreFocus.focus({ preventScroll: true });
     restoreFocus = null;
   }
@@ -215,6 +153,7 @@ export function surface() {
       const b = document.createElement('button');
       b.type = 'button';
       b.textContent = name;
+      b.ariaLabel = name;
       b.onclick = () => {
         close();
         action();
@@ -357,13 +296,11 @@ export function surface() {
   return {
     host,
     frame,
-    songMode,
+
     anchor(p) {
       pendingPoint = p ?? null;
     },
-    g,
-    hit,
-    control,
+
     open,
     form,
     close,
@@ -371,10 +308,6 @@ export function surface() {
     get menu() {
       return menu;
     },
-    start() {
-      zones = [];
-    },
-    finish: flush,
     say(v) {
       reader.textContent = v;
     },

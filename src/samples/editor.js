@@ -698,6 +698,7 @@ export function mountSamples(
 
   return {
     refresh,
+    capturing: () => !!recorder || el.status.textContent === 'Opening microphone…',
     removalPlan,
     remove,
     convert,

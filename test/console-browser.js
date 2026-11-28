@@ -52,7 +52,6 @@ export async function checkConsole(page) {
     () => Number(document.querySelector('[data-sample=trim-start]').value) > 0,
   );
   await click('CD player');
-  await press('Escape');
   await page
     .locator('input[aria-label="Source audio file"]')
     .setInputFiles(fileURLToPath(new URL('../src/audio/example.wav', import.meta.url)));

@@ -70,6 +70,7 @@
       flex-wrap: wrap;
       margin: 12px 0 20px;
     }
+    table {width:100%;border-collapse:collapse;margin:12px 0;} th,td{text-align:left;border-bottom:1px solid #3b4651;padding:6px;} summary{cursor:pointer;color:#a9dcff;}
     .source {
       font-size: 13px;
     }
@@ -89,12 +90,40 @@
     display size. Open a capture to inspect it at full resolution.
   </p>
   <nav>
-    <a href="/">Play the studio</a><a href="#responsive">Responsive Song comparison</a><a href="#playback">Watch playback</a
+    <a href="/">Play the studio</a><a href="#screens">All screens</a><a href="#responsive">Responsive Song comparison</a><a href="#playback">Watch playback</a
     ><a href="workspace.html">Earlier workspace comparison</a
     ><a href="https://archive.org/download/music-2000-europe-en-fr-de-es-it/Music2000_Manual.pdf"
       >Instruction manual</a
     >
   </nav>
+  <section id="screens">
+    <h2>Workstation screens</h2>
+    <p>Captured at 1366 × 820 and 390 × 844. In Song, press 1 for the pointer or 2 for the pencil. Drag to move a region, hold Option or Alt to copy it, or double-click to open its notes.</p>
+    <details><summary>Browse all 22 screen captures at both sizes</summary><table><thead><tr><th>Screen</th><th>1366 × 820</th><th>390 × 844</th></tr></thead><tbody>
+<tr><th scope="row">Song track</th><td><a href="assets/console-song.webp">Desktop</a></td><td><a href="assets/console-phone.webp">Phone</a></td></tr>
+<tr><th scope="row">World view</th><td><a href="assets/console-world.webp">Desktop</a></td><td><a href="assets/phone-world.webp">Phone</a></td></tr>
+<tr><th scope="row">Region menu</th><td><a href="assets/console-cell-menu.webp">Desktop</a></td><td><a href="assets/song-menu-phone.webp">Phone</a></td></tr>
+<tr><th scope="row">Keyboard focus</th><td><a href="assets/song-focus.webp">Desktop</a></td><td><a href="assets/phone-focus.webp">Phone</a></td></tr>
+<tr><th scope="row">Riff library</th><td><a href="assets/console-library.webp">Desktop</a></td><td><a href="assets/phone-library.webp">Phone</a></td></tr>
+<tr><th scope="row">Piano roll</th><td><a href="assets/console-riff.webp">Desktop</a></td><td><a href="assets/phone-riff.webp">Phone</a></td></tr>
+<tr><th scope="row">Note envelope</th><td><a href="assets/console-envelope.webp">Desktop</a></td><td><a href="assets/phone-envelope.webp">Phone</a></td></tr>
+<tr><th scope="row">Riff parameters</th><td><a href="assets/console-parameters.webp">Desktop</a></td><td><a href="assets/phone-parameters.webp">Phone</a></td></tr>
+<tr><th scope="row">Channel mixer</th><td><a href="assets/console-mixer.webp">Desktop</a></td><td><a href="assets/phone-mixer.webp">Phone</a></td></tr>
+<tr><th scope="row">Voice recorder</th><td><a href="assets/console-voice.webp">Desktop</a></td><td><a href="assets/phone-voice.webp">Phone</a></td></tr>
+<tr><th scope="row">Sample editor</th><td><a href="assets/console-sample.webp">Desktop</a></td><td><a href="assets/phone-samples.webp">Phone</a></td></tr>
+<tr><th scope="row">Sample parameters</th><td><a href="assets/console-effects.webp">Desktop</a></td><td><a href="assets/phone-effects.webp">Phone</a></td></tr>
+<tr><th scope="row">Source deck</th><td><a href="assets/console-cd.webp">Desktop</a></td><td><a href="assets/phone-cd.webp">Phone</a></td></tr>
+<tr><th scope="row">Video timeline</th><td><a href="assets/console-video.webp">Desktop</a></td><td><a href="assets/phone-video.webp">Phone</a></td></tr>
+<tr><th scope="row">Chase editor</th><td><a href="assets/console-chase.webp">Desktop</a></td><td><a href="assets/phone-chase.webp">Phone</a></td></tr>
+<tr><th scope="row">Music Jam</th><td><a href="assets/console-jam.webp">Desktop</a></td><td><a href="assets/phone-jam.webp">Phone</a></td></tr>
+<tr><th scope="row">Pad assignments</th><td><a href="assets/console-assign.webp">Desktop</a></td><td><a href="assets/phone-assign.webp">Phone</a></td></tr>
+<tr><th scope="row">Song memory</th><td><a href="assets/console-files.webp">Desktop</a></td><td><a href="assets/phone-files.webp">Phone</a></td></tr>
+<tr><th scope="row">Component exchange</th><td><a href="assets/console-exchange.webp">Desktop</a></td><td><a href="assets/phone-exchange.webp">Phone</a></td></tr>
+<tr><th scope="row">Song history</th><td><a href="assets/console-history.webp">Desktop</a></td><td><a href="assets/phone-history.webp">Phone</a></td></tr>
+<tr><th scope="row">Pattern history</th><td><a href="assets/console-patterns.webp">Desktop</a></td><td><a href="assets/phone-patterns.webp">Phone</a></td></tr>
+<tr><th scope="row">Options</th><td><a href="assets/console-options.webp">Desktop</a></td><td><a href="assets/phone-options.webp">Phone</a></td></tr>
+    </tbody></table></details>
+  </section>
   <section>
     <h2>Song track</h2>
     <div class="pair">
@@ -127,7 +156,7 @@
   </section>
   <section id="responsive">
     <h2>Song track before and after</h2>
-    <p>The current desktop view shows eight channel rows at this size. The recessed green rails scroll the song, and the bright corner marks follow the selected cell. Keyboard focus lights the bevel of the active control. <a href="assets/song-focus.webp">Inspect the focused toolbar.</a></p>
+    <p>The arrangement uses the available width and height. The recessed green rails scroll the song, and the bright corner marks follow the selected cell. Keyboard focus lights the bevel of the active control. <a href="assets/song-focus.webp">Inspect the focused toolbar.</a></p>
     <div class="pair">
       <figure><figcaption>Previous canvas · 1366 × 820</figcaption><a href="assets/song-before.webp"><img src="assets/song-before.webp" alt="Previous Song track with side margins and a controller strip"></a></figure>
       <figure><figcaption>Responsive HTML · 1366 × 820</figcaption><a href="assets/console-song.webp"><img src="assets/console-song.webp" alt="Song track fills the browser window with native controls and more visible bars"></a></figure>
@@ -313,9 +342,9 @@
         /></a>
       </figure>
       <figure>
-        <figcaption>Browser · Four working players around the clock</figcaption>
+        <figcaption>Browser · Four player banks with assignable pads</figcaption>
         <a href="assets/console-jam.webp"
-          ><img src="assets/console-jam.webp" alt="Browser · Four working players around the clock"
+          ><img src="assets/console-jam.webp" alt="Browser · Four player banks with assignable pads"
         /></a>
       </figure>
     </div>
@@ -323,7 +352,7 @@
       In the original, a controller owns a quadrant. Holding Start with a face button latches the
       riff. Directional breaks temporarily replace loops and shoulder buttons add manually triggered
       riffs. The browser maps those controls on standard gamepads. Click a face pad to latch with a
-      mouse, or select melody mode through the player’s directional pad.
+      mouse, or select melody mode from a player’s Assign menu.
     </p>
     <p class="source">
       <a

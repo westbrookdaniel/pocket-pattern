@@ -1,3 +1,4 @@
+import { checkEditing } from './editing-browser.js';
 import { navigate, switchSong } from './console-nav.js';
 import { checkSongLayout } from './song-layout-browser.js';
 import { checkReload } from './reload-browser.js';
@@ -184,6 +185,7 @@ try {
     assert.deepEqual(await saved(), copied);
   });
   await session(wav, checkSongLayout, true);
+  await session(wav, checkEditing, true);
   await session(wav, checkConsole, true);
   await session(wav, checkAudit, true);
   await session(wav, checkReload, true);

@@ -1,3 +1,5 @@
+import { arrangementEdits } from './arrangement-edits.js';
+import { workDeck } from './work-decks.js';
 import { videoClipboard } from './video-clipboard.js';
 import { styleNames, styleRiffs } from '../studio/style-disc.js';
 import { masterControls } from './master-controls.js';
@@ -10,20 +12,11 @@ import { noteMenu } from './note-menu.js';
 import { rotatePlayers } from '../studio/jam-settings.js';
 import { joinArea } from '../studio/area-join.js';
 import { curves } from '../audio/expression.js';
-import { defaultPoints, envelopeScreen } from './envelopes.js';
+import { defaultPoints } from './envelopes.js';
 import { songView } from './song-view.js';
 import { surface } from './surface.js';
-import { chrome, box, bevel, clamp, digits, modes, text } from './paint.js';
-import {
-  clipAt,
-  ownerAt,
-  instrument,
-  laneCount,
-  maxBars,
-  trackScreen,
-  riffScreen,
-} from './tracks.js';
-import { sampleScreen, jamScreen, fileScreen } from './editors.js';
+import { clamp, digits, modes } from './paint.js';
+import { clipAt, ownerAt, instrument, laneCount, maxBars } from './tracks.js';
 import { conductor } from '../sequencer/conductor.js';
 import { makeLane, placeClip, shapes } from '../studio/project.js';
 import { collectArea, pasteArea } from '../studio/area.js';
@@ -35,10 +28,11 @@ import { sampleControls } from './sample-controls.js';
 
 export function consolePlayer(api) {
   const surfaceUI = surface(),
-    { g, hit } = surfaceUI,
     model = () => api.state.song;
   const s = {
     page: 'Song',
+    tool: 'Pointer',
+    selection: new Set(),
     tab: 0,
     lane: 0,
     videoLane: 0,
@@ -188,6 +182,7 @@ export function consolePlayer(api) {
     hover = '';
     draw();
   }
+  const regions = arrangementEdits({ s, model, ensure, edit, moveTo, say });
   let panel = false;
   function setPanel(active) {
     panel = active;
@@ -197,7 +192,7 @@ export function consolePlayer(api) {
     } catch {}
   }
   function go(mode) {
-    if (panel && !api.canLeave()) return;
+    if (!api.canLeave()) return;
     if (panel && api.page() === 'Riff' && api.selectedRiff()) useRiff(api.selectedRiff());
     setPanel(false);
     if (s.page === 'Jam' && mode !== 'Jam' && api.jam.isRecording())
@@ -207,7 +202,7 @@ export function consolePlayer(api) {
     surfaceUI.close();
     api.stopPreview();
     s.page = mode;
-    surfaceUI.songMode(mode === 'Song' || mode === 'Options');
+
     s.pasteArea = null;
     s.anchor = null;
     message = '';
@@ -224,8 +219,7 @@ export function consolePlayer(api) {
       s.bank = Math.floor(s.slot / 15);
       s.fileDisc = false;
     }
-    if (mode === 'Options') options();
-    if (mode === 'CD') cdMenu();
+
     draw();
   }
   function useRiff(id) {
@@ -296,6 +290,7 @@ export function consolePlayer(api) {
               )
                 return;
               s.riffId = r.id;
+              s.tool = 'Pencil';
               s.page === 'Riff' ? go('Song') : draw();
               say('Paste riff  ·  ' + r.name);
             },
@@ -471,8 +466,8 @@ export function consolePlayer(api) {
       ['Song history', () => api.button('song-history')],
     ]);
   }
-  function options() {
-    menu('Options', [
+  function optionActions() {
+    return [
       ['Song track', () => go('Song')],
       ['Set BPM', tempo],
       [
@@ -504,7 +499,10 @@ export function consolePlayer(api) {
           );
         },
       ],
-    ]);
+    ];
+  }
+  function options() {
+    menu('Options', optionActions());
   }
   function tempo() {
     value('Set BPM', 'Tempo', model().bpm, 30, 300, 1, (v) =>
@@ -698,16 +696,10 @@ export function consolePlayer(api) {
         ],
         [
           'Duplicate region',
-          () =>
-            edit('duplicate region', (p) => {
-              const lane = owner(),
-                start = c.bar + atRiff().bars;
-              ensure(p, lane + (atRiff().channels ?? 1) - 1, start + atRiff().bars);
-              const copy = placeClip(p, p.lanes[lane].id, c.riff, start);
-              copy.transpose = c.transpose;
-              copy.gain = c.gain;
-              if (c.gainEnd !== undefined) copy.gainEnd = c.gainEnd;
-            }),
+          () => {
+            if (!s.selection.has(c.id)) s.selection = new Set([c.id]);
+            regions.command('d');
+          },
         ],
         [
           'Split after first bar',
@@ -769,7 +761,13 @@ export function consolePlayer(api) {
             tabs.map((page, i) => [modes[i], () => go(page)]),
           ),
       ],
-      ['Go to song start', () => moveTo(s.lane, 0)],
+      [
+        'Go to song start',
+        () => {
+          moveTo(s.lane, 0);
+          api.button('rewind');
+        },
+      ],
       ['Go to song end', () => moveTo(s.lane, model().bars - 1)],
       ['Undo', () => api.button('project-undo')],
       ['Redo', () => api.button('project-redo')],
@@ -792,6 +790,14 @@ export function consolePlayer(api) {
         'Undo',
       ];
       const commands = items.filter(([label]) => allowed.includes(label));
+      if (c) {
+        if (!s.selection.has(c.id)) s.selection = new Set([c.id]);
+        commands.unshift(
+          ['Cut regions', () => regions.command('x')],
+          ['Copy regions', () => regions.command('c')],
+        );
+      }
+      if (regions.canPaste()) commands.unshift(['Paste regions', () => regions.command('v')]);
       if (!c) commands.unshift(['Place selected riff', paste]);
       menu('Channel ' + digits(s.lane + 1, 2) + ' · Bar ' + digits(s.bar + 1), commands);
     } else menu('Song track', items);
@@ -807,10 +813,12 @@ export function consolePlayer(api) {
   }
   function advanced(next) {
     if (!api.canLeave()) return;
+    if (recorder.active()) recorder.finish();
+    else recorder.cancel();
     surfaceUI.close();
     api.stopPreview();
     setPanel(true);
-    surfaceUI.songMode(true);
+
     api.nav(next);
     draw();
   }
@@ -823,6 +831,8 @@ export function consolePlayer(api) {
     raf = requestAnimationFrame(tick);
   }
   function reset() {
+    regions.reset();
+    s.tool = 'Pointer';
     s.riffId = null;
     s.sampleId = null;
     s.bar = s.lane = s.firstBar = s.firstLane = s.videoLane = 0;
@@ -834,7 +844,6 @@ export function consolePlayer(api) {
     if (surfaceUI.menu) {
       surfaceUI.close();
       api.stopPreview();
-      if (!panel && ['Files', 'Options'].includes(s.page)) go('Song');
       return draw();
     }
     if (s.anchor || s.pasteArea) {
@@ -851,6 +860,7 @@ export function consolePlayer(api) {
     else context();
   }
   function panelPlay() {
+    if (recorder.active()) return recorder.finish();
     if (api.canLeave()) api.play(Math.min(s.bar, model().bars - 1));
   }
   function play() {
@@ -947,23 +957,7 @@ export function consolePlayer(api) {
     s.slot = s.bank * 15;
     draw();
   }
-  function moveClip(id, lane, bar) {
-    const clip = model()
-      .lanes.flatMap((l) => l.clips)
-      .find((c) => c.id === id);
-    if (!clip || lane < 0 || lane >= laneCount) return;
-    const r = model().riffs.find((r) => r.id === clip.riff);
-    if (
-      edit('move region', (p) => {
-        ensure(p, lane + (r.channels ?? 1) - 1, bar + r.bars);
-        placeClip(p, p.lanes[lane].id, r.id, bar, id);
-      })
-    ) {
-      useRiff(r.id);
-      moveTo(lane, bar);
-    }
-  }
-  function trackClick(lane, bar, act) {
+  function trackClick(lane, bar, act, shift = false) {
     moveTo(lane, bar);
     if (!act) return;
     if (s.page === 'Song' && lane >= 24) return masterMenu();
@@ -971,16 +965,161 @@ export function consolePlayer(api) {
     if (s.pasteArea === s.page) return s.page === 'Video' ? pasteVideo() : pasteBuffer();
     if (s.page === 'Video') return cueMenu();
     if (selected()) {
+      const id = selected().id;
+      if (!shift) s.selection.clear();
+      if (shift && s.selection.has(id)) s.selection.delete(id);
+      else s.selection.add(id);
       s.riffId = selected().riff;
       return draw();
     }
-    paste();
+    if (!shift) s.selection.clear();
+    if (s.tool === 'Pencil') {
+      paste();
+      if (selected()) s.selection.add(selected().id);
+    }
     draw();
   }
+  let noteClipboard;
+  function editNote(pitch, step, index, dy, dx, resize, copy) {
+    const r = riff(),
+      at = s.riffBar * 16 + step,
+      old = r.notes[index];
+    if (!old && s.tool === 'Pointer') {
+      s.pitch = pitch;
+      s.step = step;
+      return draw();
+    }
+    if (!dx && !dy && old) {
+      s.pitch = pitch;
+      s.step = step;
+      api.audition(old);
+      return draw();
+    }
+    const n = old ? structuredClone(old) : { ...pitchNote(pitch), step: at, length: 1 };
+    if (!old) {
+      n.step = at + Math.min(0, dx);
+      n.length = 1 + Math.abs(dx);
+    } else if (resize) n.length = clamp(n.length + dx, 1, r.bars * 16 - n.step);
+    else {
+      n.step = clamp(n.step + dx, 0, r.bars * 16 - n.length);
+      n.pitch = clamp(n.pitch + dy, 0, 127);
+    }
+    if (
+      edit(old ? 'edit note' : 'draw note', (p) => {
+        const notes = p.riffs.find((q) => q.id === r.id).notes;
+        if (
+          notes.some(
+            (q, i) =>
+              (copy || i !== index) &&
+              q.pitch === n.pitch &&
+              q.instrument === n.instrument &&
+              (q.channel ?? 0) === (n.channel ?? 0) &&
+              q.step < n.step + n.length &&
+              n.step < q.step + q.length,
+          )
+        )
+          throw Error('A note already occupies those steps.');
+        if (old && !copy) notes[index] = n;
+        else notes.push(n);
+      })
+    ) {
+      s.pitch = n.pitch;
+      s.step = n.step % 16;
+      s.riffBar = Math.floor(n.step / 16);
+      s.oct = Math.floor(n.pitch / 12);
+      api.audition(n);
+    }
+    draw();
+  }
+  function noteCommand(key) {
+    const selectedNote = note();
+    if ((key === 'c' || key === 'x') && selectedNote) {
+      noteClipboard = { owner: model().id, note: structuredClone(selectedNote) };
+      if (key === 'x') remove();
+      return;
+    }
+    const src =
+      key === 'd' ? selectedNote : noteClipboard?.owner === model().id ? noteClipboard.note : null;
+    if (!src) return;
+    const step = key === 'd' ? src.step + src.length : s.riffBar * 16 + s.step;
+    const n = {
+      ...structuredClone(src),
+      channel: s.channel ?? 0,
+      pitch: key === 'd' ? src.pitch : s.pitch,
+      step,
+    };
+    if (step + n.length > riff().bars * 16) return say('The note needs more room in this riff.');
+    if (
+      edit('copy note', (p) => {
+        const notes = p.riffs.find((r) => r.id === riff().id).notes;
+        if (
+          notes.some(
+            (q) =>
+              q.pitch === n.pitch &&
+              q.instrument === n.instrument &&
+              (q.channel ?? 0) === n.channel &&
+              q.step < n.step + n.length &&
+              n.step < q.step + q.length,
+          )
+        )
+          throw Error('A note already occupies those steps.');
+        notes.push(n);
+      })
+    ) {
+      s.inst = n.instrument;
+      s.sampleId = n.sampleId;
+      s.riffBar = Math.floor(step / 16);
+      s.step = step % 16;
+      api.audition(n);
+      draw();
+    }
+  }
+  function record() {
+    const here = panel ? api.page() : s.page;
+    if (here === 'Jam')
+      return Promise.resolve(api.jamRecord()).then((result) => {
+        if (result === 'saved') go('Song');
+      });
+    if (here === 'CD') return api.cd.markRecording();
+    if (here === 'Samples') return ctl('record').click();
+    if (here === 'Riff' && panel) {
+      if (!api.selectedRiff()) return say('Choose a riff first.');
+      return api.punchSelected();
+    }
+    if (here === 'Riff') {
+      if (!riff()) return say('Choose a riff first.');
+      return recorder.active() ? recorder.finish() : recorder.start();
+    }
+    if (here !== 'Voice') {
+      if (!api.canLeave()) return;
+      advanced('Voice');
+    }
+    document.querySelector('#tools [data-symbol="record"],#tools .recording')?.click();
+  }
   const ui = {
-    g,
     s,
-    hit,
+    optionActions,
+    editNote,
+    cd: api.cd,
+    videoFrame: api.videoFrame,
+    riffPanel,
+    createRiff,
+    instrumentsMenu,
+    auditionRiff: () => riff() && api.previewRiff(riff().id),
+    videoParams: () => {
+      api.selectVideo(s.bar, s.videoLane);
+      advanced('Video');
+    },
+    devices: {
+      'Voice recorder': () => advanced('Voice'),
+      'Channel mixer': () => {
+        api.selectLane(s.lane);
+        advanced('Mixer');
+      },
+      'Sample editor': () => advanced('Samples'),
+      'Riff editor': editRiff,
+      'Video track': () => go('Video'),
+    },
     get song() {
       return model();
     },
@@ -1045,17 +1184,42 @@ export function consolePlayer(api) {
   editorController(open);
   const tabs = ['Song', 'Video', 'Jam', 'Files', 'CD', 'Options'];
   const songScreen = songView(surfaceUI.frame, {
-    back: () => go({ Riff: 'Riff', Samples: 'Samples', Video: 'Video' }[api.page()] ?? 'Song'),
+    back: () =>
+      panel
+        ? go({ Riff: 'Riff', Samples: 'Samples', Video: 'Video' }[api.page()] ?? 'Song')
+        : back(),
+    decks: (host) => workDeck(host, ui),
+    tool: run((tool) => {
+      s.tool = tool;
+    }),
+    editors: () => menu('Editors', Object.entries(ui.devices)),
+    home: run(() => {
+      if (api.canLeave()) {
+        moveTo(s.lane, 0);
+        api.button('rewind');
+      }
+    }),
+    record: run(record),
+    cycle: run(() => api.button('song-loop')),
+    looping: api.looping,
+    recording: () =>
+      recorder.active() ||
+      api.jam.isRecording() ||
+      api.cd.recording() ||
+      document.querySelector('#tools .recording') !== null ||
+      ctl('record').classList.contains('recording'),
+    drawRiff: run((lane, first, last) => regions.drawRiff(lane, first, last, riff())),
+    marquee: run(regions.marquee),
     mode: (i) => go(tabs[i]),
     tempo: run(() => {
       if (!panel || api.canLeave()) tempo();
     }),
-    play: run(() => (panel ? panelPlay() : play())),
+    play: run(panelPlay),
     menu: run((position) => {
       surfaceUI.anchor(position);
       context(Boolean(position));
     }),
-    drop: run(moveClip),
+    drop: run(regions.drag),
     dropRiff: run((id, lane, bar) => {
       if (lane >= laneCount || !model().riffs.some((r) => r.id === id)) return;
       surfaceUI.close();
@@ -1079,8 +1243,7 @@ export function consolePlayer(api) {
       clock = conductor(p);
       lastSong = p;
     }
-    let bar = playing ? Math.floor(pos) : s.bar;
-    if (playing && (s.page === 'Song' || s.page === 'Video')) s.bar = bar;
+    s.playhead = pos;
     const status =
       performance.now() < messageUntil
         ? message
@@ -1108,91 +1271,16 @@ export function consolePlayer(api) {
         : s.page === 'Riff'
           ? s.inst
           : (atRiff() ?? riff())?.name;
-    const htmlSong = panel || s.page === 'Song' || s.page === 'Options';
-    surfaceUI.songMode(htmlSong);
-    if (htmlSong) {
-      songScreen.render({
-        panel: panel ? api.page() : null,
-        samples: api.samples().length,
-        song: p,
-        s,
-        pos,
-        clock,
-        detail,
-        status: performance.now() < messageUntil || s.anchor || s.pasteArea ? status : '',
-      });
-      return;
-    }
-    surfaceUI.start();
-    if (s.page === 'Jam') {
-      jamScreen(ui);
-      if (message && performance.now() < messageUntil) {
-        bevel(g, 12, 328, 456, 24, '#192a36');
-        text(g, message, 18, 333, 12, '#e3f3ed', 440);
-      }
-    } else {
-      chrome(g, {
-        song: p,
-        bar,
-        tab: s.tab,
-        playing,
-        beat: Math.floor((pos ?? 0) * 4) % 4,
-        seconds: clock.secondsAt(playing ? pos : bar),
-        total: clock.secondsAt(p.bars),
-        status,
-        detail,
-        samples: api.samples().length,
-      });
-      tabs.forEach((mode, i) => hit(18 + i * 32.5, 16, 32, 39, modes[i], () => go(mode)));
-      hit(223, 12, 48, 45, 'Set tempo', tempo);
-      hit(278, 12, 151, 45, 'Start or stop playback', play);
-      hit(15, 66, 453, 20, 'Screen menu', context);
-      if (s.page === 'Envelope') envelopeScreen(ui);
-      else if (s.page === 'Riff') riffScreen(ui);
-      else if (s.page === 'Samples') sampleScreen(ui);
-      else if (s.page === 'Files') fileScreen(ui);
-      else if (s.page === 'CD') {
-        bevel(g, 65, 127, 350, 157, '#30464e');
-        box(g, 78, 143, 324, 64, '#101c23');
-        text(
-          g,
-          api.cd.file.files?.[0]?.name ?? 'Please insert an audio disc',
-          86,
-          151,
-          16,
-          '#d7eddf',
-          304,
-        );
-        text(
-          g,
-          'TRACK 01     ' +
-            digits(Math.floor(api.cd.player.currentTime / 60), 2) +
-            ':' +
-            digits(Math.floor(api.cd.player.currentTime) % 60, 2),
-          86,
-          181,
-          15,
-        );
-        const controls = [
-          ['⏏', () => api.cd.file.click(), 'Insert audio file'],
-          ['◀◀', () => api.cd.seek(-5), 'Seek back'],
-          ['▶', () => api.cd.toggle(), 'Play or pause source'],
-          ['■', () => api.cd.stop(), 'Stop source'],
-          ['▶▶', () => api.cd.seek(5), 'Seek forward'],
-          [api.cd.recording() ? '■' : '●', () => api.cd.markRecording(), 'Sample source'],
-        ];
-        controls.forEach(([l, f, title], i) => {
-          const x = 78 + i * 54;
-          bevel(g, x, 223, 48, 32, '#46585b');
-          text(g, l, x + 10, 228, 18, i === 5 ? '#ff4238' : '#e2e5e5');
-          hit(x, 223, 48, 32, title, run(f));
-        });
-      } else {
-        if (s.page === 'Video' && !playing) api.videoFrame(s.bar);
-        trackScreen(ui, s.page === 'Video');
-      }
-    }
-    surfaceUI.finish();
+    songScreen.render({
+      panel: panel ? api.page() : null,
+      samples: api.samples().length,
+      song: p,
+      s,
+      pos,
+      clock,
+      detail,
+      status: performance.now() < messageUntil || s.anchor || s.pasteArea ? status : '',
+    });
   }
   function tick(now) {
     if (surfaceUI.host.hidden) return;
@@ -1201,6 +1289,8 @@ export function consolePlayer(api) {
       if (!document.hidden) {
         gamepad(now);
         if (
+          (panel && ['Voice', 'Samples'].includes(api.page())) ||
+          recorder.active() ||
           api.position() !== null ||
           s.page === 'Jam' ||
           s.page === 'Samples' ||
@@ -1230,10 +1320,34 @@ export function consolePlayer(api) {
     r: editRiff,
     p: () => library(true),
     a: area,
-    ' ': play,
+    ' ': () => (surfaceUI.menu ? play() : panelPlay()),
   };
   function key(e) {
     const editingText = e.target.isContentEditable || e.target.closest('input,select,textarea');
+    if (!editingText && !surfaceUI.menu && !panel && !document.querySelector('dialog[open]')) {
+      const k = e.key.toLowerCase();
+      if (
+        ['Song', 'Riff'].includes(s.page) &&
+        (e.metaKey || e.ctrlKey) &&
+        !e.altKey &&
+        ['x', 'c', 'v', 'd'].includes(k)
+      ) {
+        e.preventDefault();
+        if (!e.repeat) run(() => (s.page === 'Song' ? regions.command(k) : noteCommand(k)))();
+        return;
+      }
+      if (s.page === 'Song' && !e.metaKey && !e.ctrlKey && k === 'delete' && s.selection.size) {
+        e.preventDefault();
+        run(() => regions.command('delete'))();
+        return;
+      }
+      if (['Song', 'Riff'].includes(s.page) && !e.metaKey && !e.ctrlKey && ['1', '2'].includes(k)) {
+        e.preventDefault();
+        s.tool = k === '1' ? 'Pointer' : 'Pencil';
+        draw();
+        return;
+      }
+    }
     if (
       !editingText &&
       !surfaceUI.menu &&
@@ -1294,20 +1408,13 @@ export function consolePlayer(api) {
     if (
       s.page === 'Riff' &&
       !surfaceUI.menu &&
-      (e.key === 'x' || (e.key === 'Enter' && !e.target.closest('button[tabindex="0"], .ps-pad')))
+      (e.key === 'x' || (e.key === 'Enter' && !e.target.closest('button')))
     ) {
       e.preventDefault();
       if (!e.repeat) pressNote();
       return;
     }
-    if (
-      e.key === 'Enter' &&
-      e.target.closest(
-        '.song-toolbar button, .song-tools button, .ps-pad, .ps-hotspots button[tabindex="0"]',
-      ) &&
-      !surfaceUI.menu
-    )
-      return;
+    if (e.key === 'Enter' && e.target.closest('.song-console button') && !surfaceUI.menu) return;
     if (s.page === 'Jam' && !surfaceUI.menu && /^[1234qwerasdfzxcv]$/i.test(e.key)) return;
     const f = bindings[e.key] ?? bindings[e.key.toLowerCase()];
     if (!f) return;
@@ -1375,7 +1482,7 @@ export function consolePlayer(api) {
   }
   surfaceUI.host.addEventListener('pointerover', (e) => {
     if (surfaceUI.menu) return;
-    const label = e.target.closest('[data-zone]')?.dataset.zone;
+    const label = e.target.closest('.song-modes button')?.ariaLabel;
     const next = modes.includes(label) ? label : '';
     if (next !== hover) {
       hover = next;
@@ -1399,7 +1506,7 @@ export function consolePlayer(api) {
   surfaceUI.host.oncontextmenu = (e) => {
     if (surfaceUI.menu || panel || e.target.closest('input,textarea,select')) return;
     e.preventDefault();
-    const label = e.target.closest('[data-zone]')?.dataset.zone ?? '';
+    const label = e.target.closest('button')?.ariaLabel ?? '';
     const cue = /^Cue (\d+), bar (\d+)$/.exec(label);
     const note = /^Note (\d+) step (\d+)$/.exec(label);
     if (s.page === 'Video' && cue) moveTo(Number(cue[1]) - 1, Number(cue[2]) - 1);
@@ -1410,41 +1517,6 @@ export function consolePlayer(api) {
     surfaceUI.anchor({ x: e.clientX, y: e.clientY });
     context();
   };
-  surfaceUI.host.querySelector('.ps-hotspots').addEventListener('dblclick', (e) => {
-    if (s.page === 'Song' && e.target.ariaLabel?.startsWith('Track ') && selected()) editRiff();
-  });
-  const commands = [
-    ['◀', '', 'Move left', () => move(-1, 0)],
-    ['▲', '', 'Move up', () => move(0, -1)],
-    ['▼', '', 'Move down', () => move(0, 1)],
-    ['▶', '', 'Move right', () => move(1, 0)],
-    ['×', 'Place', 'Place or select', confirm],
-    ['○', 'Menu', 'Open screen menu', context],
-    ['△', 'Back', 'Go back', back],
-    ['L1', 'Library', 'Riff library', () => library()],
-    ['START', 'Play', 'Play or audition', play],
-  ];
-  for (const [symbol, title, name, fn] of commands) {
-    const control = surfaceUI.control(symbol, title, name, run(fn));
-    if (fn !== confirm) continue;
-    let pointer = null;
-    control.onpointerdown = (e) => {
-      if (s.page !== 'Riff' || surfaceUI.menu) return;
-      pointer = e.pointerId;
-      control.setPointerCapture(pointer);
-      pressNote();
-    };
-    control.onpointerup = control.onpointercancel = (e) => {
-      if (pointer === e.pointerId) releaseNote();
-    };
-    control.onclick = (e) => {
-      if (pointer !== null && e.detail) {
-        pointer = null;
-        return;
-      }
-      run(fn)();
-    };
-  }
   reset();
   let previous;
   try {

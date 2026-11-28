@@ -161,7 +161,8 @@ export function startStudio(voice) {
         }
     return compiled;
   }
-  let queue = [];
+  let queue = [],
+    refreshVersion = 0;
   async function start(sequence = false) {
     if (!sequence) queue = [];
     if (page === 'Voice' && voice.busy())
@@ -212,11 +213,48 @@ export function startStudio(voice) {
     }
     stop();
   }
+  async function refreshPlayback() {
+    if (!player) {
+      if (starting) start();
+      return;
+    }
+    const old = player,
+      version = ++refreshVersion,
+      id = generation;
+    let next;
+    try {
+      const music = await score();
+      if (version !== refreshVersion || id !== generation || player !== old) return;
+      next = await playSong(ctx, music, {
+        loadSample,
+        metering: true,
+        loop,
+        startBar: loop ? Math.min(selection.bar, state.song.bars - 1) : 0,
+        resumePosition: () => old.position(),
+        onEnd: () => {
+          if (!next || player !== next) return;
+          player = null;
+          cancelAnimationFrame(raf);
+          position(selection.bar);
+          $('song-play').textContent = '▶ Play song';
+          if (queue.length) playNext();
+        },
+      });
+      if (version !== refreshVersion || id !== generation || player !== old) {
+        next.stop();
+        return;
+      }
+      player = next;
+      old.stop();
+    } catch (e) {
+      if (version === refreshVersion && id === generation) fail(e);
+    }
+  }
   function change(label, edit, live = false) {
     try {
-      if (!live) stop();
       alert('');
       state.change(label, edit);
+      if (!live) refreshPlayback();
       if (live && player) for (const l of state.song.lanes) player.setMix(l.id, l.mix);
       render();
       return true;
@@ -424,6 +462,10 @@ export function startStudio(voice) {
     }
   }
   function fileActionAllowed() {
+    if (page === 'Samples' && (samplePanel?.capturing() || sourceDeck.recording())) {
+      alert('Finish sampling before leaving the source.');
+      return false;
+    }
     if (page === 'Jam' && jamPage.isRecording()) {
       alert('Keep or discard the Jam recording first.');
       return false;
@@ -439,12 +481,12 @@ export function startStudio(voice) {
   $('song-loop').onclick = () => {
     loop = !loop;
     $('song-loop').ariaPressed = String(loop);
-    if (player) start();
+    refreshPlayback();
   };
   for (const operation of ['undo', 'redo'])
     $('project-' + operation).onclick = () => {
-      stop();
       state[operation]();
+      refreshPlayback();
       render();
     };
   function changeActive(action) {
@@ -731,6 +773,13 @@ export function startStudio(voice) {
     jamRecord: (asNew) => jamPage.record(asNew),
     looping: () => loop,
     selectedRiff: () => selection.riffId,
+    punchSelected: () =>
+      punch(
+        state.song.riffs.find((r) => r.id === selection.riffId),
+        view.instrument,
+        view.riffBar,
+        null,
+      ).catch(fail),
     selectLane: (lane) => {
       selection.laneId = state.song.lanes[lane]?.id ?? state.song.lanes[0].id;
     },

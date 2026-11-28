@@ -28,14 +28,23 @@ async function loadSamples(ctx, events, loadSample) {
 export async function playSong(
   ctx,
   score,
-  { loadSample, onEnd, metering = false, startBar = 0, loop = false } = {},
+  { loadSample, onEnd, metering = false, startBar = 0, loop = false, resumePosition } = {},
 ) {
   const timeline = compileSong(score, startBar);
   if (ctx.state === 'closed') throw new Error('The audio player is closed.');
   if (ctx.state !== 'running') await ctx.resume();
   const buffers = await loadSamples(ctx, timeline.events, loadSample);
   const mixer = createMixer(ctx, score, metering);
-  const start = ctx.currentTime + 0.06;
+  // Align an edited score to the running clock after its samples have loaded.
+  const resume = resumePosition?.();
+  const elapsed =
+    resume == null
+      ? 0
+      : Math.min(
+          timeline.duration - 0.001,
+          Math.max(0, timeline.map.secondsAt(resume) - timeline.map.secondsAt(timeline.startBar)),
+        );
+  const start = ctx.currentTime + (resume == null ? 0.06 : 0) - elapsed;
   const end = start + timeline.duration;
   let eventCycle = 0;
   let eventIndex = 0;

@@ -14,23 +14,27 @@ export async function buildApp() {
     legalComments: 'inline',
     loader: { '.wav': 'dataurl' },
   });
-  const [html, css, license, studio, samples, consoleStyle, songStyle] = await Promise.all(
-    [
-      'src/index.html',
-      'src/ui/style.css',
-      'node_modules/@ui-sdk/web/LICENSE',
-      'src/studio/style.css',
-      'src/samples/style.css',
-      'src/console/style.css',
-      'src/console/song.css',
-    ].map((f) => readFile(root + f, 'utf8')),
-  );
+  const [html, css, license, studio, samples, consoleStyle, songStyle, deckStyle] =
+    await Promise.all(
+      [
+        'src/index.html',
+        'src/ui/style.css',
+        'node_modules/@ui-sdk/web/LICENSE',
+        'src/studio/style.css',
+        'src/samples/style.css',
+        'src/console/style.css',
+        'src/console/song.css',
+        'src/console/decks.css',
+      ].map((f) => readFile(root + f, 'utf8')),
+    );
   const attribution =
     'Vercel UI SDK · Apache 2.0\n' +
     license +
     '\nAVP by Alejandro Delgado, CC BY 4.0. https://doi.org/10.5281/zenodo.3250230 · https://creativecommons.org/licenses/by/4.0/ · Vocal samples trimmed, normalized and sequenced. Model fitted on derived features.';
   const page = html
-    .replace('/* STYLES */', () => [css, studio, samples, consoleStyle, songStyle].join('\n'))
+    .replace('/* STYLES */', () =>
+      [css, studio, samples, consoleStyle, songStyle, deckStyle].join('\n'),
+    )
     .replace(
       '/* BUNDLE */',
       () =>

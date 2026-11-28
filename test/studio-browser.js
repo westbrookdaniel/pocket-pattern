@@ -160,6 +160,7 @@ export async function checkStudio(page, tmp) {
   await button('Start or stop playback').click();
   await button('Screen menu').click();
   await button('Go to song start').click();
+  await button('Pencil').click();
   await l.getByRole('button', { name: 'Track 7, bar 1', exact: true }).click();
   const placed = await saved();
   assert.equal(placed.lanes[6].clips.length, 1);
@@ -226,6 +227,7 @@ export async function checkStudio(page, tmp) {
   await r.getByRole('combobox', { name: 'Instrument', exact: true }).selectOption('Sample');
   await r.getByRole('button', { name: 'C4, step 1', exact: true }).click();
   await nav('Song');
+  await button('Pencil').click();
   await l.getByRole('button', { name: 'Track 8, bar 2', exact: true }).click();
   const preSave = await saved();
   const dl = page.waitForEvent('download');

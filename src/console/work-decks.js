@@ -1,0 +1,358 @@
+import { curves } from '../audio/expression.js';
+import { defaultPoints } from './envelopes.js';
+import { maxBars } from './tracks.js';
+
+import { control, element, group, row } from './deck-controls.js';
+import { pianoDeck } from './piano-deck.js';
+function devices(parent, ui) {
+  const items = new Map(ui.optionActions());
+  for (const [title, names] of [
+    ['Song settings', ['Set BPM', 'Rename song']],
+    ['Recording and mixing', ['Voice recorder', 'Channel mixer', 'Edit sample']],
+    ['Parameters', ['Riff parameters', 'Sample parameters', 'Video parameters']],
+    ['Controller', ['Controller help']],
+  ]) {
+    const r = row(group(parent, title));
+    for (const name of names) control(r, name, items.get(name));
+  }
+}
+function files(host, ui) {
+  const s = ui.s,
+    list = ui.fileList(),
+    picked = list[s.slot];
+  const bank = group(host, 'Song memory');
+  const cards = row(bank);
+  ['Memory card one', 'Memory card two', 'Demo disc'].forEach((name, i) =>
+    control(
+      cards,
+      name,
+      () => ui.fileBank(i === 2 ? -1 : i),
+      name,
+      s.fileDisc ? i === 2 : s.bank === i,
+    ),
+  );
+  const max = Math.max(2, Math.ceil(list.length / 15));
+  if (max > 2 && !s.fileDisc) {
+    control(cards, 'Previous card', () => ui.fileBank(Math.max(0, s.bank - 1)));
+    control(cards, 'Next card', () => ui.fileBank(Math.min(max - 1, s.bank + 1)));
+  }
+  const slots = element('div', 'work-slots');
+  bank.append(slots);
+  for (let i = 0; i < 15; i++) {
+    const n = s.bank * 15 + i;
+    const b = control(
+      slots,
+      String(n + 1).padStart(2, '0'),
+      () => ui.chooseSlot(n),
+      'Select song slot ' + (n + 1),
+      n === s.slot,
+    );
+    b.append(element('span', '', list[n]?.name ?? 'Empty'));
+    if (list[n]) b.classList.add('occupied');
+  }
+  const actions = row(group(host, picked?.name ?? 'Empty slot'));
+  control(actions, 'Load', ui.loadSlot, 'Load song slot').disabled = !picked;
+  control(actions, 'Save here', ui.saveSlot, 'Save to selected slot').disabled = s.fileDisc;
+  control(actions, 'Open file', ui.importFile, 'Open project file');
+  control(actions, 'Save file', ui.exportFile, 'Save project file');
+  control(actions, 'File actions', ui.files);
+}
+function jam(host, ui) {
+  const keys = ['1234', 'qwer', 'asdf', 'zxcv'];
+  const banks = element('div', 'work-banks');
+  host.append(banks);
+  keys.forEach((set, bank) => {
+    const section = group(banks, 'Player ' + (bank + 1), 'work-player bank-' + bank);
+    const pads = row(section);
+    [...set].forEach((key, i) => {
+      const sound =
+        ui.song.riffs.find((r) => r.id === ui.song.jam?.[bank]?.[i]) ??
+        ui.song.riffs[(bank * 4 + i) % ui.song.riffs.length];
+      const b = control(
+        pads,
+        key.toUpperCase(),
+        () => ui.jam.trigger(bank, i),
+        'Player ' + (bank + 1) + ' pad ' + key,
+      );
+      b.prepend(element('i', 'jam-face', ['△', '×', '○', '□'][i]));
+      b.append(element('span', '', sound?.name ?? 'Empty'));
+      b.dataset.bank = bank;
+      b.dataset.pad = i;
+    });
+    const breaks = row(section);
+    ['L1', 'R1', 'L2', 'R2'].forEach((key, i) =>
+      control(
+        breaks,
+        key,
+        () => ui.jam.break(bank, i),
+        'Player ' + (bank + 1) + ' break ' + (i + 1),
+      ),
+    );
+    control(breaks, 'Assign', () => ui.assignments(bank), 'Player ' + (bank + 1) + ' assignments');
+  });
+}
+function cd(host, ui) {
+  const deck = group(host, 'Source deck'),
+    cd = ui.cd;
+  deck.append(element('strong', 'work-readout', cd.file.files[0]?.name ?? 'Insert an audio file'));
+  const time = element('output', 'work-clock');
+  deck.append(time);
+  const scrub = element('input', 'source-scrub');
+  scrub.type = 'range';
+  scrub.min = 0;
+  scrub.step = 0.05;
+  scrub.ariaLabel = 'Source position';
+  scrub.oninput = () => {
+    if (!cd.recording() && Number.isFinite(cd.player.duration))
+      cd.player.currentTime = +scrub.value;
+  };
+  deck.append(scrub);
+  const bar = row(deck);
+  for (const [name, fn] of [
+    ['Insert audio file', () => cd.file.click()],
+    ['Seek back', () => cd.seek(-5)],
+    ['Play or pause source', () => cd.toggle()],
+    ['Stop source', () => cd.stop()],
+    ['Seek forward', () => cd.seek(5)],
+    ['Sample source', () => cd.markRecording()],
+  ])
+    control(bar, name, fn);
+}
+function samples(host, ui) {
+  const snap = ui.sample.snapshot(),
+    section = group(host, snap?.current.name ?? 'Sample palette'),
+    bar = row(section);
+  control(bar, 'Sample palette', ui.samplesMenu);
+  control(bar, 'Edit audio and effects', ui.devices['Sample editor']);
+  if (!snap) return;
+  const { current: a, first, last, cursor } = snap;
+  const wave = control(
+    section,
+    '',
+    (e) => {
+      const rect = wave.getBoundingClientRect();
+      const f = e.detail ? Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)) : 0.5;
+      ui.mark(first + Math.round(f * (last - first)));
+    },
+    'Move sample marker',
+  );
+  wave.className = 'work-wave';
+  const canvas = element('canvas');
+  canvas.width = 900;
+  canvas.height = 160;
+  wave.append(canvas);
+  const g = canvas.getContext('2d'),
+    pos = (n) => ((n - first) * 900) / Math.max(1, last - first);
+  g.fillStyle = '#17327c';
+  g.fillRect(pos(a.start), 0, pos(a.end) - pos(a.start), 160);
+  g.fillStyle = '#47ded4';
+  for (let x = 0; x < 900; x++) {
+    const from = first + Math.floor((x * (last - first)) / 900),
+      to = Math.min(last, first + Math.ceil(((x + 1) * (last - first)) / 900));
+    let lo = 0,
+      hi = 0;
+    for (let k = from; k < to; k += Math.max(1, Math.floor((to - from) / 80))) {
+      lo = Math.min(lo, a.channels[0][k]);
+      hi = Math.max(hi, a.channels[0][k]);
+    }
+    g.fillRect(x, 80 - hi * 75, 1, Math.max(1, (hi - lo) * 75));
+  }
+  for (const [n, color] of [
+    [a.start, '#b2fa74'],
+    [a.end, '#b2fa74'],
+    [cursor, '#fff1a0'],
+  ]) {
+    g.fillStyle = color;
+    g.fillRect(Math.max(0, Math.min(898, pos(n))), 0, 2, 160);
+  }
+  const markers = row(section);
+  for (const label of ['Cursor', 'Start', 'End', 'Loop point'])
+    control(
+      markers,
+      label,
+      () => ui.sampleField(label),
+      'Set ' + label + ' marker',
+      ui.s.marker === label,
+    );
+  const data = group(host, 'Sample data'),
+    r = row(data);
+  for (const [label, v] of Object.entries({
+    Frames: a.frames,
+    Cursor: cursor,
+    Start: a.start,
+    End: a.end,
+    'Loop point': a.loopPoint ?? 0,
+    'Rate Hz': a.rate,
+    Pitch: a.pitch,
+  }))
+    control(r, label + ' · ' + v, () => ui.sampleField(label), label);
+}
+function envelope(host, ui) {
+  const { curve, point } = ui.s,
+    f = curves[curve],
+    points = ui.note()?.[curve] ?? defaultPoints(curve);
+  const section = group(host, f.title),
+    chart = control(
+      section,
+      '',
+      (e) => {
+        const rect = chart.getBoundingClientRect();
+        const norm = (v) => Math.max(0, Math.min(1, v));
+        ui.plotPoint(
+          e.detail ? norm((e.clientX - rect.left) / rect.width) : 0.5,
+          e.detail ? norm((e.clientY - rect.top) / rect.height) : 0.5,
+        );
+      },
+      'Edit envelope graph',
+    );
+  chart.className = 'work-wave envelope-chart';
+  const canvas = element('canvas');
+  canvas.width = 800;
+  canvas.height = 260;
+  chart.append(canvas);
+  const g = canvas.getContext('2d');
+  const xy = ([x, y]) => [3 + x * 794, 3 + (254 * (f.max - y)) / (f.max - f.min)];
+  g.strokeStyle = '#6cccdc';
+  g.lineWidth = 3;
+  g.beginPath();
+  points.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](...xy(p)));
+  g.stroke();
+  points.forEach((p, i) => {
+    const [x, y] = xy(p);
+    g.fillStyle = i === point ? '#c5ff64' : '#e0f5ff';
+    g.fillRect(x - 4, y - 4, 8, 8);
+  });
+  const r = row(section);
+  for (const name of ['Flat', 'Attack', 'Decay', 'Triangle', 'Add point', 'Delete point', 'Back'])
+    control(r, name, () => ui.curveAction(name));
+}
+function video(host, ui) {
+  const s = ui.s,
+    first = Math.floor(s.bar / 16) * 16,
+    section = group(host, 'Cue sequence');
+  const controls = row(section);
+  control(controls, '◀ 16 bars', () => ui.goBar(Math.max(0, first - 16)));
+  control(controls, '16 bars ▶', () => ui.goBar(Math.min(maxBars - 1, first + 16)));
+  control(controls, 'Video parameters', () => ui.videoParams());
+  const scroll = element('div', 'work-grid-scroll'),
+    grid = element('div', 'work-cues');
+  scroll.append(grid);
+  section.append(scroll);
+  grid.append(element('b', '', 'Layer'));
+  for (let i = 0; i < 16; i++) grid.append(element('b', '', String(first + i + 1)));
+  const tracks = [
+    'Scene 1',
+    'Scene 2',
+    'Scene 3',
+    'Scene 4',
+    'Camera',
+    'Color FX',
+    'Kaleidoscope',
+    'Video clip',
+  ];
+  tracks.forEach((name, lane) => {
+    grid.append(element('strong', '', name));
+    for (let i = 0; i < 16; i++) {
+      const bar = first + i,
+        cue = ui.song.visuals.find((c) => (c.layer ?? 0) === lane && c.bar === bar);
+      const b = control(
+        grid,
+        cue ? ({ 4: 'Orbit', 5: 'Tint', 6: 'Mirror' }[lane] ?? cue.shape) : '',
+        () => ui.trackClick(lane, bar, true),
+        'Cue ' + (lane + 1) + ', bar ' + (bar + 1),
+        lane === s.videoLane && bar === s.bar,
+      );
+      b.disabled = bar >= maxBars;
+      if (cue) b.className = 'has-cue';
+    }
+  });
+  const preview = group(host, 'Video monitor');
+  const display = element('canvas', 'work-monitor');
+  display.width = 480;
+  display.height = 240;
+  preview.append(display);
+}
+export function workDeck(host, ui) {
+  let previousSong, previousKey, previousSample;
+  return (page, pos) => {
+    const s = ui.s,
+      snap = page === 'Samples' ? ui.sample.snapshot() : null;
+    const key = [
+      page,
+      s.slot,
+      s.bank,
+      s.fileDisc,
+      s.bar,
+      s.videoLane,
+      s.channel,
+      s.oct,
+      s.pitch,
+      s.step,
+      s.riffBar,
+      s.curve,
+      s.point,
+      s.riffId,
+      s.inst,
+      s.tool,
+      s.marker,
+      snap?.current.id,
+      snap?.current.start,
+      snap?.current.end,
+      snap?.current.frames,
+      snap?.current.rate,
+      snap?.current.pitch,
+      snap?.cursor,
+      snap?.first,
+      snap?.last,
+      ui.cd.file.files[0]?.name,
+    ].join('|');
+    if (
+      previousSong !== ui.song ||
+      previousKey !== key ||
+      (snap && snap.current !== previousSample)
+    ) {
+      const active = host.contains(document.activeElement)
+        ? document.activeElement.ariaLabel
+        : null;
+      host.replaceChildren();
+      ({
+        Riff: pianoDeck,
+        Envelope: envelope,
+        Video: video,
+        Jam: jam,
+        CD: cd,
+        Files: files,
+        Samples: samples,
+        Options: devices,
+      })[page]?.(host, ui);
+      previousSong = ui.song;
+      previousKey = key;
+      previousSample = snap?.current;
+      if (active)
+        Array.from(host.querySelectorAll('button'))
+          .find((b) => b.ariaLabel === active)
+          ?.focus({ preventScroll: true });
+    }
+    if (page === 'Jam')
+      host
+        .querySelectorAll('[data-pad]')
+        .forEach((b) => (b.ariaPressed = String(ui.jam.down(+b.dataset.bank, +b.dataset.pad))));
+    if (page === 'CD') {
+      const cd = ui.cd,
+        t = cd.player.currentTime,
+        slider = host.querySelector('.source-scrub');
+      host.querySelector('.work-clock').textContent = new Date(Math.max(0, t) * 1000)
+        .toISOString()
+        .slice(11, 19);
+      slider.disabled = !Number.isFinite(cd.player.duration) || cd.recording();
+      slider.max = cd.player.duration || 0;
+      slider.value = t;
+    }
+    if (page === 'Video') {
+      ui.videoFrame(pos ?? s.bar);
+      const src = document.querySelector('#video-view canvas'),
+        dest = host.querySelector('canvas');
+      if (src && dest) dest.getContext('2d').drawImage(src, 0, 0, dest.width, dest.height);
+    }
+  };
+}

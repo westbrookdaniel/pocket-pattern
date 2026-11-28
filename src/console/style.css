@@ -12,107 +12,7 @@ body.ps-mode {
   color: #f1f3f6;
   overflow-x: hidden;
 }
-#ps-console {
-  min-height: 100dvh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-direction: column;
-  gap: 8px;
-  padding: 0;
-  box-sizing: border-box;
-}
-.ps-frame {
-  position: relative;
-  width: min(100vw, calc((100dvh - 39px) * 1.3333333));
-  aspect-ratio: 4 / 3;
-  overflow: hidden;
-  background: #020714;
-  flex: none;
-}
-.ps-pixels {
-  isolation: isolate;
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 480px;
-  height: 360px;
-  transform-origin: 0 0;
-  font-family: Tahoma, Verdana, sans-serif;
-  color: white;
-}
-.ps-pixels canvas,
-.ps-hotspots {
-  display: block;
-  position: absolute;
-  inset: 0;
-  width: 480px;
-  height: 360px;
-}
-.ps-pixels canvas {
-  image-rendering: auto;
-}
-.ps-hotspots button {
-  appearance: none;
-  position: absolute;
-  display: block;
-  box-sizing: border-box;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  margin: 0;
-  background: transparent;
-  box-shadow: none;
-  color: transparent;
-  cursor: pointer;
-  min-width: 0;
-  min-height: 0;
-}
-.ps-hotspots button:focus-visible {
-  outline: 1px solid #b2ff69;
-  outline-offset: -1px;
-}
-.ps-pad {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: clamp(5px, 1.5vw, 16px);
-  flex-wrap: wrap;
-  padding: 0 4px 5px;
-}
-.ps-pad button,
-#ps-return {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 1px;
-  background: none;
-  border: 0;
-  color: #b2b6c0;
-  font:
-    11px Tahoma,
-    sans-serif;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.ps-pad i {
-  font: 700 12px monospace;
-  color: #c4d2e2;
-  font-style: normal;
-}
-.ps-pad button:nth-child(2) i {
-  color: #88aae5;
-}
-.ps-pad button:nth-child(3) i {
-  color: #d28e97;
-}
-.ps-pad button:nth-child(4) i {
-  color: #a2c8aa;
-}
-.ps-pad button:hover,
-#ps-return:hover {
-  color: white;
-}
+.ps-frame {position:relative;overflow:hidden;background:#020714;}
 .ps-reader {
   position: absolute;
   clip-path: inset(50%);
@@ -184,22 +84,6 @@ body.ps-mode {
   color: #7bf644;
   box-shadow: inset 0 0 0 1px #2b8023;
 }
-#ps-return {
-  padding: 7px 12px;
-  background: #1a2e3b;
-  border: 1px solid #526772;
-  margin-left: 8px;
-}
-@media (max-width: 500px) {
-  .ps-pad {
-    max-width: 380px;
-  }
-  .ps-pad button {
-    font-size: 10px;
-    padding: 6px 1px;
-  }
-}
-
 .ps-popup label {
   display: flex;
   align-items: center;

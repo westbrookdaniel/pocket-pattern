@@ -104,7 +104,6 @@ export async function checkAudit(page) {
   assert.deepEqual((await song()).lanes, lanes);
   await pad(3);
   await click('CD player');
-  await page.keyboard.press('Escape');
   await page
     .getByLabel('Source audio file')
     .setInputFiles(new URL('../src/audio/example.wav', import.meta.url).pathname);

@@ -29,6 +29,7 @@ export function songGrid(host, actions, image) {
     state,
     paintedSong,
     windowKey = '',
+    selectedKey = null,
     lastLane,
     lastBar,
     lastWorld,
@@ -38,6 +39,9 @@ export function songGrid(host, actions, image) {
   let selected = null,
     anchorKey = '',
     laneTitles = [];
+  const head = document.createElement('i');
+  head.className = 'song-playhead';
+  space.append(head);
   const overview = document.createElement('canvas');
   overview.className = 'song-overview';
   overview.setAttribute('aria-label', 'Song overview: click to move the cursor');
@@ -107,6 +111,8 @@ export function songGrid(host, actions, image) {
     setPosition(cells, left * width, top * height);
     labels.style.setProperty('--offset', top * height - viewport.scrollTop + 'px');
     ruler.style.setProperty('--offset', left * width - viewport.scrollLeft + 'px');
+    head.hidden = state.playhead == null;
+    if (!head.hidden) head.style.left = state.playhead * width + 'px';
     const key = [left, top, right, bottom, width, height].join(':');
     const anchor = state.anchor
       ? [state.anchor.lane, state.anchor.bar, state.lane, state.bar].join(':')
@@ -162,6 +168,11 @@ export function songGrid(host, actions, image) {
             cell.dataset.instrument = kind;
             cell.title = item.r.name;
             cell.draggable = true;
+            if (lane === item.owner) cell.classList.add('region-top');
+            if (lane === item.owner + (item.r.channels ?? 1) - 1)
+              cell.classList.add('region-bottom');
+            cell.classList.toggle('region-first', b === item.clip.bar);
+            cell.classList.toggle('region-last', b === item.clip.bar + item.r.bars - 1);
             cell.dataset.clip = item.clip.id;
             cell.setAttribute('aria-description', item.r.name);
             if (kind === 'Keys' && item.r.color === 5) cell.classList.add('accent');
@@ -169,7 +180,9 @@ export function songGrid(host, actions, image) {
               const glyph = document.createElement('img');
               glyph.alt = '';
               glyph.src = image(kind, item.r.color);
-              cell.append(glyph);
+              const label = document.createElement('small');
+              label.textContent = item.r.name;
+              cell.append(glyph, label);
             }
           } else if (master) {
             const value = masterText(song.master, lane, b);
@@ -198,6 +211,24 @@ export function songGrid(host, actions, image) {
       windowKey = key;
       anchorKey = anchor;
       selected = null;
+      selectedKey = null;
+    }
+    const ids = [...state.selection].join(',');
+    if (selectedKey !== ids) {
+      for (const cell of cells.querySelectorAll('[data-clip]')) {
+        const picked = state.selection.has(cell.dataset.clip);
+        cell.classList.toggle('region-selected', picked);
+        const grip = cell.querySelector('.region-grip');
+        if (!picked) grip?.remove();
+        else if (!grip && cell.matches('.region-first.region-top')) {
+          const handle = document.createElement('span');
+          handle.className = 'region-grip';
+          handle.textContent = '⠿';
+          handle.ariaHidden = 'true';
+          cell.append(handle);
+        }
+      }
+      selectedKey = ids;
     }
     const next = cells.children[state.lane - top]?.children[state.bar - left];
     if (selected !== next) {
@@ -242,12 +273,96 @@ export function songGrid(host, actions, image) {
   new ResizeObserver(() => size(false)).observe(viewport);
   cells.onclick = (e) => {
     const cell = e.target.closest('button');
-    if (cell) actions.track(...locate(cell), true);
+    if (suppress) {
+      suppress = false;
+      return;
+    }
+    if (cell) actions.track(...locate(cell), true, e.shiftKey);
   };
   cells.ondblclick = (e) => {
     if (e.target.closest('[data-instrument]')) actions.edit();
   };
-  let hold;
+  let hold,
+    marquee,
+    suppress = false;
+  const box = document.createElement('i');
+  box.className = 'song-marquee';
+  box.hidden = true;
+  space.append(box);
+  const under = (e) => document.elementFromPoint(e.clientX, e.clientY)?.closest('.song-row button');
+  cells.addEventListener('pointerdown', (e) => {
+    suppress = false;
+    const b = under(e);
+    if (!b || e.button || b.dataset.clip || +b.dataset.lane >= 24) return;
+    if (e.pointerType === 'touch' && state.tool !== 'Pencil') return;
+    marquee = { cell: locate(b), add: e.shiftKey, pencil: state.tool === 'Pencil' };
+    b.setPointerCapture(e.pointerId);
+  });
+  cells.addEventListener('pointermove', (e) => {
+    const b = under(e);
+    if (!marquee || !b) return;
+    const [l, x] = locate(b),
+      [a, y] = marquee.cell;
+    if (l === a && x === y && box.hidden) return;
+    box.hidden = false;
+    Object.assign(box.style, {
+      left: Math.min(x, y) * width + 'px',
+      top: (marquee.pencil ? a : Math.min(l, a)) * height + 'px',
+      width: (Math.abs(x - y) + 1) * width + 'px',
+      height: (marquee.pencil ? 1 : Math.abs(l - a) + 1) * height + 'px',
+    });
+  });
+  cells.addEventListener('pointerup', (e) => {
+    const b = under(e);
+    if (marquee && b && !box.hidden) {
+      suppress = true;
+      if (marquee.pencil) actions.drawRiff(...marquee.cell, +b.dataset.bar);
+      else actions.marquee(...marquee.cell, ...locate(b), marquee.add);
+    }
+    marquee = null;
+    box.hidden = true;
+  });
+  cells.addEventListener('pointercancel', () => {
+    marquee = null;
+    box.hidden = true;
+  });
+
+  let touchMove;
+  cells.addEventListener('pointerdown', (e) => {
+    const grip = e.target.closest('.region-grip');
+    if (!grip || e.pointerType !== 'touch') return;
+    const b = grip.closest('button');
+    touchMove = { id: b.dataset.clip, pointer: e.pointerId };
+    grip.setPointerCapture(e.pointerId);
+  });
+  cells.addEventListener('pointermove', (e) => {
+    if (!touchMove || e.pointerId !== touchMove.pointer) return;
+    const b = under(e);
+    if (!b) return;
+    const [lane, bar] = locate(b);
+    box.hidden = false;
+    Object.assign(box.style, {
+      left: bar * width + 'px',
+      top: lane * height + 'px',
+      width: width + 'px',
+      height: height + 'px',
+    });
+  });
+  cells.addEventListener('pointerup', (e) => {
+    if (!touchMove || e.pointerId !== touchMove.pointer) return;
+    const b = under(e),
+      id = touchMove.id;
+    touchMove = null;
+    box.hidden = true;
+    if (b) {
+      suppress = true;
+      actions.drop(id, ...locate(b), false);
+    }
+  });
+  cells.addEventListener('pointercancel', () => {
+    touchMove = null;
+    box.hidden = true;
+  });
   function releaseHold() {
     if (hold) clearTimeout(hold.timer);
     hold = null;
@@ -255,7 +370,7 @@ export function songGrid(host, actions, image) {
   cells.addEventListener('pointerdown', (e) => {
     releaseHold();
     const cell = e.target.closest('button');
-    if (e.pointerType !== 'touch' || !cell) return;
+    if (e.pointerType !== 'touch' || !cell || touchMove || state.tool === 'Pencil') return;
     const x = e.clientX,
       y = e.clientY;
     hold = {
@@ -324,7 +439,7 @@ export function songGrid(host, actions, image) {
       )
         return;
       e.preventDefault();
-      actions.drop(id, lane - dy, bar - dx);
+      actions.drop(id, lane - dy, bar - dx, e.altKey);
     } catch {
       return;
     }
@@ -346,6 +461,7 @@ export function songGrid(host, actions, image) {
       song = next;
       state = s;
       host.classList.toggle('world', s.world);
+      host.classList.toggle('pencil-tool', s.tool === 'Pencil');
       size(follow);
       lastBar = s.bar;
       lastLane = s.lane;
