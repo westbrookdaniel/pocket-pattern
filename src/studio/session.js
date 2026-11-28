@@ -106,7 +106,21 @@ export function session(storage, onWarning) {
     } catch {}
   }
   // Preserve the original snapshot as the merge base for songs saved by older versions.
+  let renamedDemo = false;
   for (const entry of [...lib.songs, ...lib.deleted]) {
+    const song = entry.song;
+    if (song.id === 'factory-fut-beat') {
+      const name = song.name === 'Fut Beat' ? 'Sick Beat' : song.name;
+      const visuals = song.visuals.map((cue) =>
+        cue.bar === 0 && cue.layer === 1 && cue.shape === 'Text' && cue.caption === 'Fut beat'
+          ? { ...cue, caption: 'Sick Beat' }
+          : cue,
+      );
+      if (name !== song.name || visuals.some((cue, i) => cue !== song.visuals[i])) {
+        entry.song = { ...song, name, visuals };
+        renamedDemo = true;
+      }
+    }
     const tagged = entry.song.riffs.map((r) => {
       const id = r.source ?? catalogSource(r);
       return !r.source && id ? { ...r, source: id } : r;
@@ -114,6 +128,7 @@ export function session(storage, onWarning) {
     if (tagged.some((r, i) => r !== entry.song.riffs[i]))
       entry.song = { ...entry.song, riffs: tagged };
   }
+  if (renamedDemo) save();
   function commit(label, next) {
     if (!validSong(next))
       throw Error(

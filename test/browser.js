@@ -207,13 +207,13 @@ try {
     await button('Restore').first().click();
     assert.deepEqual(await saved(), copied);
   });
-  await session(root + 'src/audio/example.wav', checkSongTake, 'Fut Beat');
-  await session(wav, checkRiffWorkflow, 'Fut Beat');
+  await session(root + 'src/audio/example.wav', checkSongTake, 'Sick Beat');
+  await session(wav, checkRiffWorkflow, 'Sick Beat');
   await session(wav, checkSongLayout, 'Ion Drive');
   await session(wav, checkEditing, 'Ion Drive');
   await session(wav, checkConsole, 'Ion Drive');
   await session(wav, checkAudit, 'Ion Drive');
-  await session(wav, checkReload, 'Fut Beat');
+  await session(wav, checkReload, 'Sick Beat');
   await session(wav, (page) => checkStudio(page, tmp));
   await session(wav, async (page) => {
     await checkMasterMixer(page);

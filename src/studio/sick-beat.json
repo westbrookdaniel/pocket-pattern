@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "factory-fut-beat",
-  "name": "Fut Beat",
+  "name": "Sick Beat",
   "bpm": 120,
   "bars": 20,
   "lanes": [
@@ -195,7 +195,7 @@
   ],
   "visuals": [
     {"bar": 0, "layer": 0, "shape": "Wireframe", "color": 1, "speed": 1.25},
-    {"layer": 1, "bar": 0, "shape": "Text", "color": 5, "speed": 1, "caption": "Fut beat"},
+    {"layer": 1, "bar": 0, "shape": "Text", "color": 5, "speed": 1, "caption": "Sick Beat"},
     {"bar": 2, "layer": 0, "shape": "Terrain", "color": 4, "speed": 1.5},
     {"bar": 4, "layer": 0, "shape": "Tunnel", "color": 1, "speed": 1},
     {"bar": 6, "layer": 0, "shape": "Wireframe", "color": 3, "speed": 1},

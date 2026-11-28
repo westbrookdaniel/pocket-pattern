@@ -4,7 +4,7 @@ A browser recreation of the PlayStation Music 2000 editor. All screens share a r
 
 ## Play
 
-On a fresh library, **Start / Space** plays Fut Beat, a 20-bar track at 120 BPM with sub bass, breakbeat, plucks and garage stabs. If you already have songs, open **Options → Load and save → Demo disc → Load** to try it. Ion Drive is in the second demo slot. Your existing songs stay in local memory.
+On a fresh library, **Start / Space** plays Sick Beat, a 20-bar track at 120 BPM with sub bass, breakbeat, plucks and garage stabs. If you already have songs, open **Options → Load and save → Demo disc → Load** to try it. Ion Drive is in the second demo slot. Your existing songs stay in local memory.
 
 | Original control | Browser | Action on the song track |
 | --- | --- | --- |

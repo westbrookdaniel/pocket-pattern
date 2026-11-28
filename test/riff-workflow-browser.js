@@ -11,7 +11,7 @@ export async function checkRiffWorkflow(page) {
       return db.songs.find((s) => s.id === db.current);
     });
   await page.setViewportSize({ width: 1366, height: 820 });
-  assert.equal((await saved()).name, 'Fut Beat');
+  assert.equal((await saved()).name, 'Sick Beat');
   const firstChannel = button('Channel 1');
   await firstChannel.click();
   assert.equal(await page.locator('.channel-name.armed').count(), 0);
