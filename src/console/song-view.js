@@ -128,6 +128,7 @@ export function songView(frame, actions) {
   return {
     root,
     updateHead: grid.updateHead,
+    updateLevels: grid.updateLevels,
     render({ song, s, pos, clock, status, detail, samples, panel }) {
       root.dataset.screen = panel || s.page;
       root.dataset.tool = s.tool;

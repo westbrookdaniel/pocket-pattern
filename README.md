@@ -23,7 +23,7 @@ Press L to open Riffs. Choose This project or All loops, then filter by instrume
 
 Jam displays project and catalog loops in sets of four. Click any loop to launch or stop it on the next beat. Select a set or press [ and ] to map Q, W, E and R to its loops. Other sets keep playing. Record in the transport captures the performance as editable regions. Existing song assignments remain available under Options → Jam menu.
 
-Use **Options** to open Voice, Mixer, Samples, Riff or Video. The transport provides Return to start, Play/Stop, Record and Cycle. Record on Song captures into the armed lane. Keep & record next moves to the next free span on that lane. On the piano roll it records a live performance, and on Jam it captures pad triggers.
+Press **⌘/Ctrl K** or click **Options** to search project, editing, transport and editor commands. Try “new project”, “tempo” or “bounce”. Click a track number for its actions, including **Arm for recording**. **M** mutes the track, **S** solos it, and the segmented bar shows its playback level. The transport provides Return to start, Play/Stop, Record and Cycle. Record on Song captures into the armed lane. Keep & record next moves to the next free span on that lane. On the piano roll it records a live performance, and on Jam it captures pad triggers.
 
 **1** selects Pointer and **2** selects Pencil. Shift-click or drag across empty space with Pointer to select multiple regions. Drag to move them, or hold Option/Alt while dragging to make independently editable copies. Cmd/Ctrl-X, C, V and D cut, copy, paste and duplicate. Pencil draws a region across a range of bars. Double-click a region to open the piano roll, where Pencil draws notes and dragging the right edge adjusts duration.
 

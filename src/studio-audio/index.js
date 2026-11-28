@@ -145,6 +145,7 @@ export async function playSong(
     stop,
     position,
     levels: mixer.levels,
+    channelLevel: mixer.channelLevel,
     setMix(id, mix) {
       if (stoppedAt !== undefined || tailEnd !== undefined) return;
       const now = ctx.currentTime;

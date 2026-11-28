@@ -227,7 +227,8 @@ export function startStudio(voice) {
     starting = true;
     try {
       const context = await audio(),
-        music = await score();
+        sourceSong = state.song,
+        music = await score(sourceSong);
       if (id !== generation) return;
       const p = await playSong(context, music, {
         loadSample,
@@ -260,6 +261,7 @@ export function startStudio(voice) {
         return;
       }
       player = p;
+      if (state.song !== sourceSong) applyLiveMix();
       $('song-play').textContent = '■ Stop song';
       tick();
     } catch (e) {
@@ -289,7 +291,8 @@ export function startStudio(voice) {
       id = generation;
     let next;
     try {
-      const music = await score();
+      const sourceSong = state.song;
+      const music = await score(sourceSong);
       if (version !== refreshVersion || id !== generation || player !== old) return;
       next = await playSong(ctx, music, {
         loadSample,
@@ -312,17 +315,21 @@ export function startStudio(voice) {
         return;
       }
       player = next;
+      if (state.song !== sourceSong) applyLiveMix();
       old.stop();
     } catch (e) {
       if (version === refreshVersion && id === generation) fail(e);
     }
   }
+  function applyLiveMix() {
+    if (player) for (const lane of state.song.lanes) player.setMix(lane.id, lane.mix);
+  }
   function change(label, edit, live = false) {
     try {
       alert('');
       state.change(label, edit);
-      if (!live) refreshPlayback();
-      if (live && player) for (const l of state.song.lanes) player.setMix(l.id, l.mix);
+      if (live) applyLiveMix();
+      else refreshPlayback();
       render();
       return true;
     } catch (e) {
@@ -842,6 +849,7 @@ export function startStudio(voice) {
     status: () => $('studio-status').textContent,
     stop,
     position: () => player?.position() ?? null,
+    channelLevel: (id) => player?.channelLevel(id) ?? 0,
     play: (bar) => {
       if (player || starting) stop();
       else {

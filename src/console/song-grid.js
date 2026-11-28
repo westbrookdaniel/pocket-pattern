@@ -1,3 +1,4 @@
+import { trackHeaders } from './track-headers.js';
 import { lettering } from './lettering.js';
 import { consoleScrollbar } from './scrollbar.js';
 import { digits } from './paint.js';
@@ -25,6 +26,7 @@ export function songGrid(host, actions, image) {
     cells = host.querySelector('.song-window'),
     labels = host.querySelector('.song-labels'),
     ruler = host.querySelector('.song-ruler');
+  const headers = trackHeaders(labels, actions);
   let song,
     state,
     paintedSong,
@@ -39,6 +41,7 @@ export function songGrid(host, actions, image) {
   let usage = new Map();
   let selected = null,
     previousArm,
+    taking,
     anchorKey = '',
     laneTitles = [];
   const head = document.createElement('i');
@@ -139,6 +142,7 @@ export function songGrid(host, actions, image) {
       width,
       height,
       state.armed,
+      Boolean(state.take),
       state.cycle?.first,
       state.cycle?.end,
     ].join(':');
@@ -146,10 +150,12 @@ export function songGrid(host, actions, image) {
     const anchor = origin ? [origin.lane, origin.bar, state.lane, state.bar].join(':') : '';
     if (windowKey !== key || song !== paintedSong || anchorKey !== anchor) {
       const refreshLabels =
-        song !== paintedSong || labels.childElementCount !== count || previousArm !== state.armed;
+        song !== paintedSong ||
+        labels.childElementCount !== count ||
+        previousArm !== state.armed ||
+        taking !== Boolean(state.take);
       const hadFocus = cells.contains(document.activeElement);
       const rows = document.createDocumentFragment(),
-        heads = document.createDocumentFragment(),
         ticks = document.createDocumentFragment();
       const layout = trackLayout(song);
       if (song !== paintedSong) {
@@ -180,27 +186,6 @@ export function songGrid(host, actions, image) {
       }
       for (let lane = top; lane < bottom; lane++) {
         const master = lane >= 24;
-        if (refreshLabels) {
-          const head = button('Channel ' + (lane + 1));
-          head.dataset.lane = lane;
-          const number = document.createElement('b'),
-            title = document.createElement('span');
-          number.textContent = master ? ['V', 'R', 'T', 'K'][lane - 24] : digits(lane + 1, 2);
-          title.textContent = master ? masterLanes[lane - 24] : laneTitles[lane];
-          lettering(number, number.textContent, !master);
-          head.append(number, title);
-          head.title = (master ? 'Master ' : 'Channel ' + (lane + 1) + ' · ') + title.textContent;
-          head.style.setProperty(
-            '--channel-level',
-            Math.round(100 * (song.lanes[lane]?.mix.volume ?? 0)) + '%',
-          );
-          if (!master) {
-            head.setAttribute('aria-pressed', String(state.armed === lane));
-            head.title += ' · Arm for recording';
-            head.classList.toggle('armed', state.armed === lane);
-          }
-          heads.append(head);
-        }
         const row = document.createElement('div');
         row.className = 'song-row';
         for (let b = left; b < right; b++) {
@@ -271,7 +256,8 @@ export function songGrid(host, actions, image) {
         rows.append(row);
       }
       cells.replaceChildren(rows);
-      if (refreshLabels) labels.replaceChildren(heads);
+      if (refreshLabels) headers.render(song, laneTitles, count, state);
+      taking = Boolean(state.take);
       previousArm = state.armed;
       ruler.style.paddingLeft = left * width + 'px';
       ruler.replaceChildren(ticks);
@@ -305,12 +291,7 @@ export function songGrid(host, actions, image) {
       next?.setAttribute('aria-current', 'true');
       selected = next;
     }
-    const previous = labels.querySelector('[aria-current]');
-    const current = labels.children[state.lane - top];
-    if (previous !== current) {
-      previous?.removeAttribute('aria-current');
-      current?.setAttribute('aria-current', 'true');
-    }
+    headers.select(state.lane);
     viewport.setAttribute(
       'aria-label',
       'Song timeline, channel ' + (state.lane + 1) + ', bar ' + (state.bar + 1),
@@ -652,14 +633,8 @@ export function songGrid(host, actions, image) {
     if (first === last && !e.shiftKey) actions.seekBar(last);
     else actions.setCycle(Math.min(first, last), Math.max(first, last) + 1);
   };
-  labels.onclick = (e) => {
-    const head = e.target.closest('button');
-    if (head)
-      +head.dataset.lane < 24
-        ? actions.arm(+head.dataset.lane)
-        : actions.track(+head.dataset.lane, state.bar, false);
-  };
   return {
+    updateLevels: () => headers.levels(song),
     updateHead(pos) {
       if (pos != null && width) head.style.left = pos * width + 'px';
     },

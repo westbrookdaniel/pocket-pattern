@@ -2,7 +2,7 @@ const help = {
   'Song track': 'Arrange riffs across channels. Double-click a region to edit its notes.',
   'Video track': 'Place scenes, cameras, and visual effects on the song timeline.',
   'Load and save': 'Load a song, save a slot, export audio, or restore an earlier version.',
-  Options: 'Change tempo, open device editors, and configure the song.',
+  Options: 'Search project, editing and playback commands. Press ⌘/Ctrl K to open.',
   'Channel mixer': 'Adjust each channel’s level, pan, filter, and effects.',
   'Voice recorder': 'Beatbox drums or sing a melody, then edit the detected notes.',
   'Choose instrument': 'Choose which instrument to draw and audition on this channel.',
@@ -97,12 +97,7 @@ export function cursorHelp() {
       message = label + ' · Shift + arrows selects. Delete clears.';
     if (el.matches('.work-roll .piano-white,.work-roll .piano-black'))
       message = 'Preview this pitch without placing a note.';
-    if (el.matches('.song-labels button'))
-      message =
-        (nativeTitle || label) +
-        (+el.dataset.lane < 24
-          ? ' · Click to arm or disarm recording.'
-          : ' · Select this automation lane.');
+    if (el.matches('.channel-name')) message = nativeTitle || label;
     if (el.matches('.work-cues [data-layer]'))
       message = label + ' · Choose a scene or effect at this bar.';
     if (el.closest('.parameter-rack'))

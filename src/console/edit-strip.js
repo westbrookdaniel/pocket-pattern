@@ -44,7 +44,7 @@ export function editStrip(actions) {
         let action;
         if (el.matches('.song-ruler span')) action = 'Click to seek · drag to cycle';
         else if (el.closest('.song-labels') && +el.dataset.lane < 24)
-          action = 'Click to arm channel ' + (+el.dataset.lane + 1);
+          action = 'Open track ' + (+el.dataset.lane + 1) + ' actions';
         else if (el.classList.contains('repeat-bar') && state.tool === 'Pointer')
           action = 'Repeat the whole linked riff';
         else if (el.classList.contains('note-end'))

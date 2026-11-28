@@ -1,3 +1,4 @@
+import { commandAliases } from './command-search.js';
 import { arrangementEdits, paintSlots } from './arrangement-edits.js';
 import { workDeck } from './work-decks.js';
 import { videoClipboard } from './video-clipboard.js';
@@ -174,12 +175,12 @@ export function consolePlayer(api) {
     );
     draw();
   }
-  function edit(label, fn) {
+  function edit(label, fn, live = false) {
     if (api.inlineRecording()) {
       say('Keep or discard the take first');
       return false;
     }
-    const ok = api.change(label, fn);
+    const ok = api.change(label, fn, live);
     if (!ok) say(api.status() || 'Unable to make edit');
     return ok;
   }
@@ -296,6 +297,7 @@ export function consolePlayer(api) {
   const brush = () => model().riffs.find((r) => r.id === pickedId) ?? catalogRiff(pickedId);
   function pick(r) {
     if (panel || s.page !== 'Song') go('Song');
+    if (panel || s.page !== 'Song') return;
     pickedId = r.id;
     newBrush = false;
     s.tool = 'Pencil';
@@ -600,8 +602,42 @@ export function consolePlayer(api) {
     reset();
     go('Song');
   }
-  function files() {
-    menu('Load and save', [
+  function projectFiles() {
+    return [
+      [
+        'New song',
+        () => {
+          const previous = model().id;
+          api.button('project-new');
+          if (model().id === previous) return;
+          reset();
+          go('Song');
+        },
+      ],
+      ['Open song file', () => api.button('project-open')],
+      ['Save song file', () => api.button('project-save')],
+      [
+        'Song memory',
+        () =>
+          menu(
+            'Song memory',
+            api.state.songs.map((q) => [
+              q.name,
+              () => {
+                if (!api.canLeave()) return;
+                api.activate(q.id);
+                reset();
+                go('Song');
+              },
+            ]),
+          ),
+      ],
+      ['Song history', () => api.button('song-history')],
+      ['Export stereo WAV', () => api.button('bounce')],
+      ...(typeof showSaveFilePicker === 'function'
+        ? [['Stream WAV to disk', api.exportToDisk]]
+        : []),
+      ['Exchange components', () => api.exchange()],
       [
         'Project usage',
         () => {
@@ -618,40 +654,14 @@ export function consolePlayer(api) {
           );
         },
       ],
+    ];
+  }
+  function files() {
+    menu('Load and save', [
       ['Load selected song', loadSlot],
       ['Save to selected slot', fileOps.save],
       ['Jukebox', fileOps.jukebox],
-      ['Exchange components', () => api.exchange()],
-      [
-        'Song memory',
-        () =>
-          menu(
-            'Song memory',
-            api.state.songs.map((q) => [
-              q.name,
-              () => {
-                api.activate(q.id);
-                reset();
-                go('Song');
-              },
-            ]),
-          ),
-      ],
-      ['Save song file', () => api.button('project-save')],
-      ['Open song file', () => api.button('project-open')],
-      [
-        'New song',
-        () => {
-          api.button('project-new');
-          reset();
-          go('Song');
-        },
-      ],
-      ['Export stereo WAV', () => api.button('bounce')],
-      ...(typeof showSaveFilePicker === 'function'
-        ? [['Stream WAV to disk', api.exportToDisk]]
-        : []),
-      ['Song history', () => api.button('song-history')],
+      ...projectFiles(),
     ]);
   }
   function optionActions() {
@@ -752,38 +762,147 @@ export function consolePlayer(api) {
   function options() {
     if (api.inlineRecording()) return;
     const point = returnPoint ?? rememberEditor();
-    const items = [
-      ...optionActions(),
-      ['Riff editor', editRiff],
-      ['Video track', () => go('Video')],
-      ['Music jam', () => go('Jam')],
-      ['Load and save', () => go('Files')],
-      ['CD player', () => go('CD')],
-      ['Sample editor', () => go('Samples')],
+    const projectNames = {
+      'New song': 'New project',
+      'Open song file': 'Open project file',
+      'Save song file': 'Save project file',
+      'Song memory': 'Switch project',
+    };
+    const project = projectFiles().map(([name, fn]) => [projectNames[name] ?? name, fn]);
+    const settings = new Map(optionActions());
+    const writing = !panel && ['Song', 'Riff'].includes(s.page);
+    const groups = [
+      ['Project', [...project, ['Rename song', settings.get('Rename song')]]],
       [
-        'World view',
-        () => {
-          go('Song');
-          toggleWorld();
-        },
+        'Edit',
+        [
+          ['New riff', startNew],
+          ...(!panel && s.page === 'Song' && s.lane < laneCount
+            ? [
+                ['Track actions', () => trackActions(s.lane)],
+                [
+                  model().lanes[s.lane]?.mix.mute ? 'Unmute track' : 'Mute track',
+                  () => toggleTrackMix(s.lane, 'mute'),
+                ],
+                [
+                  model().lanes[s.lane]?.mix.solo ? 'Unsolo track' : 'Solo track',
+                  () => toggleTrackMix(s.lane, 'solo'),
+                ],
+              ]
+            : []),
+          ['Riff library', library],
+          ...(writing
+            ? [
+                [
+                  'Pointer tool',
+                  () => {
+                    s.tool = 'Pointer';
+                  },
+                ],
+                [
+                  'Pencil tool',
+                  () => {
+                    s.tool = 'Pencil';
+                  },
+                ],
+                ...(s.hasRegion
+                  ? [
+                      ['Repeat region', () => repeatRegion()],
+                      ['Make variation', variation],
+                    ]
+                  : []),
+                ...(s.page === 'Riff' ? [['Next riff', nextOriginal]] : []),
+                ...[
+                  ['Cut', 'x'],
+                  ['Copy', 'c'],
+                  ['Paste', 'v'],
+                ].map(([verb, key]) => [
+                  verb + (s.page === 'Song' ? ' regions' : ' notes'),
+                  () => (s.page === 'Song' ? regions.command(key) : noteCommand(key)),
+                ]),
+              ]
+            : []),
+          ...(!document.getElementById('project-undo').disabled
+            ? [['Undo song edit', () => historyAction()]]
+            : []),
+          ...(!document.getElementById('project-redo').disabled
+            ? [['Redo song edit', () => historyAction(true)]]
+            : []),
+          ...arrangementSizeActions(),
+          [
+            'Import audio sample',
+            () => {
+              go('Samples');
+              if (!panel && s.page === 'Samples') ctl('import').click();
+            },
+          ],
+        ],
       ],
-      ['File actions', files],
-      ['Export stereo WAV', () => api.button('bounce')],
-      [s.page === 'Jam' ? 'Jam menu' : 'Screen menu', () => context()],
-      ['Keyboard shortcuts', shortcutList],
+      [
+        'Transport',
+        [
+          ['Play or stop', panelPlay],
+          ['Record', record],
+          ['Return to start', returnToStart],
+          ['Cycle playback', () => api.button('song-loop')],
+          ['Set BPM', tempo],
+        ],
+      ],
+      [
+        'Editors',
+        [
+          ['Song track', settings.get('Song track')],
+          ['Riff editor', editRiff],
+          ['Voice recorder', settings.get('Voice recorder')],
+          ['Channel mixer', settings.get('Channel mixer')],
+          ['Sample editor', () => go('Samples')],
+          ['Video track', () => go('Video')],
+          ['Music jam', () => go('Jam')],
+          ['Load and save', () => go('Files')],
+          ['CD player', () => go('CD')],
+          [
+            'World view',
+            () => {
+              go('Song');
+              if (!panel && s.page === 'Song') toggleWorld();
+            },
+          ],
+        ],
+      ],
+      [
+        'More',
+        [
+          ...[
+            'Edit sample',
+            'Sample parameters',
+            'Riff parameters',
+            'Video parameters',
+            'Set author',
+            'Controller help',
+          ].map((name) => [name, settings.get(name)]),
+          ['File actions', files],
+          [s.page === 'Jam' ? 'Jam menu' : 'Screen menu', () => context()],
+          ['Keyboard shortcuts', shortcutList],
+        ],
+      ],
     ];
+    const headings = Object.fromEntries(groups.map(([name, items]) => [items[0][0], name]));
     menu(
       'Options',
-      items.map(([label, fn]) => [
-        label,
-        () => {
-          const from = s.page,
-            device = panel ? api.page() : null;
-          fn();
-          if (label === 'Song track') returnPoint = null;
-          else if (s.page !== from || device !== (panel ? api.page() : null)) returnPoint = point;
-        },
-      ]),
+      groups.flatMap(([, items]) =>
+        items.map(([label, fn]) => [
+          label,
+          () => {
+            const from = s.page,
+              device = panel ? api.page() : null;
+            const result = fn();
+            if (model().id !== point.id || label === 'Song track') returnPoint = null;
+            else if (s.page !== from || device !== (panel ? api.page() : null)) returnPoint = point;
+            return result;
+          },
+        ]),
+      ),
+      { headings, aliases: commandAliases, layout: 'commands', placeholder: 'Search commands…' },
     );
     surfaceUI.menu.search.focus();
   }
@@ -834,6 +953,25 @@ export function consolePlayer(api) {
       ['R2 / P: palette', context],
       ['Select / A: area', context],
     ]);
+  }
+  function arrangementSizeActions() {
+    return [
+      [
+        'Add channel',
+        () =>
+          edit('add channel', (p) => {
+            if (p.lanes.length >= 24) throw Error('All 24 channels are in use.');
+            ensure(p, p.lanes.length, p.bars);
+          }),
+      ],
+      [
+        'Add four bars',
+        () =>
+          edit('extend song', (p) => {
+            p.bars = Math.min(maxBars, p.bars + 4);
+          }),
+      ],
+    ];
   }
   function context(cellMenu = false) {
     if (s.page === 'Song' && s.lane >= 24) return masterMenu();
@@ -938,21 +1076,7 @@ export function consolePlayer(api) {
           () =>
             menu('Song controls', [
               [api.looping() ? 'Turn loop off' : 'Loop song', () => api.button('song-loop')],
-              [
-                'Add channel',
-                () =>
-                  edit('add channel', (p) => {
-                    if (p.lanes.length >= 24) throw Error('All 24 channels are in use.');
-                    ensure(p, p.lanes.length, p.bars);
-                  }),
-              ],
-              [
-                'Add four bars',
-                () =>
-                  edit('extend song', (p) => {
-                    p.bars = Math.min(maxBars, p.bars + 4);
-                  }),
-              ],
+              ...arrangementSizeActions(),
             ]),
         ],
         ['Area selection', area],
@@ -1209,6 +1333,11 @@ export function consolePlayer(api) {
   function historyAction(redo = false) {
     if (api.inlineRecording()) return api.takeAction(redo ? 'redo' : 'undo');
     api.button(redo ? 'project-redo' : 'project-undo');
+  }
+  function returnToStart() {
+    if (!api.canLeave()) return;
+    moveTo(s.lane, 0);
+    api.button('rewind');
   }
   function panelPlay() {
     const take = api.inlineRecording();
@@ -1503,6 +1632,62 @@ export function consolePlayer(api) {
       draw();
     }
   }
+  function toggleTrackMix(lane, key) {
+    edit(
+      key + ' track',
+      (p) => {
+        ensure(p, lane, p.bars);
+        const mix = p.lanes[lane].mix;
+        mix[key] = !mix[key];
+      },
+      Boolean(model().lanes[lane]),
+    );
+  }
+  function trackActions(lane, point) {
+    if (api.inlineRecording()) return;
+    s.selection.clear();
+    trackClick(lane, s.bar, false);
+    if (point) surfaceUI.anchor(point);
+    if (lane >= laneCount) return masterMenu();
+    const track = model().lanes[lane];
+    menu('Track ' + digits(lane + 1, 2), [
+      [track?.mix.mute ? 'Unmute track' : 'Mute track', () => toggleTrackMix(lane, 'mute')],
+      [track?.mix.solo ? 'Unsolo track' : 'Solo track', () => toggleTrackMix(lane, 'solo')],
+      [s.armed === lane ? 'Disarm recording' : 'Arm for recording', () => armLane(lane)],
+      [
+        'Rename track',
+        () =>
+          surfaceUI.form(
+            'Rename track',
+            [
+              {
+                label: 'Track name',
+                type: 'text',
+                value: track?.name ?? 'Channel ' + digits(lane + 1, 2),
+                maxLength: 100,
+              },
+            ],
+            run(([name]) =>
+              edit('rename track', (p) => {
+                ensure(p, lane, p.bars);
+                p.lanes[lane].name = name;
+              }),
+            ),
+          ),
+      ],
+      ...(track
+        ? [
+            [
+              'Open in mixer',
+              () => {
+                api.selectLane(lane);
+                advanced('Mixer');
+              },
+            ],
+          ]
+        : []),
+    ]);
+  }
   function armLane(lane) {
     if (api.inlineRecording() || lane >= laneCount) return;
     s.armed = s.armed === lane ? null : lane;
@@ -1719,18 +1904,15 @@ export function consolePlayer(api) {
     tool: run((tool) => {
       s.tool = tool;
     }),
-    home: run(() => {
-      if (api.canLeave()) {
-        moveTo(s.lane, 0);
-        api.button('rewind');
-      }
-    }),
+    home: run(returnToStart),
     record: run(record),
     undo: run(() => historyAction()),
     redo: run(() => historyAction(true)),
     cycle: run(() => api.button('song-loop')),
     looping: api.looping,
-    arm: run(armLane),
+    trackActions: run(trackActions),
+    trackMix: run(toggleTrackMix),
+    channelLevel: api.channelLevel,
     repeatBar: run(repeatRegion),
     clearRange: run(clearRange),
     regionTakes: run(regionTakes),
@@ -1880,6 +2062,7 @@ export function consolePlayer(api) {
       frame = now;
       if (!document.hidden) {
         gamepad(now);
+        if (!panel && s.page === 'Song') songScreen.updateLevels();
         if (
           (panel && ['Voice', 'Samples'].includes(api.page())) ||
           s.take ||
@@ -1916,10 +2099,9 @@ export function consolePlayer(api) {
     ' ': () => (surfaceUI.menu ? play() : panelPlay()),
   };
   function key(e) {
-    if (e.isComposing || (e.target.closest('[role=scrollbar]') && e.key !== ' ')) return;
+    if (e.isComposing) return;
     if (
       (e.metaKey || e.ctrlKey) &&
-      !e.target.closest('input:not(.command-search),select,textarea,[contenteditable=true]') &&
       e.key.toLowerCase() === 'k' &&
       !document.querySelector('dialog[open]')
     ) {
@@ -1927,6 +2109,7 @@ export function consolePlayer(api) {
       options();
       return;
     }
+    if (e.target.closest('[role=scrollbar]') && e.key !== ' ') return;
     const toolbar = e.target.closest('[role=toolbar]');
     if (toolbar && ['ArrowRight', 'ArrowLeft'].includes(e.key) && !surfaceUI.menu) {
       const keys = [...toolbar.querySelectorAll('button:not(:disabled)')].filter(

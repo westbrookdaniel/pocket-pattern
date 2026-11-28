@@ -254,6 +254,26 @@ export function createMixer(ctx, score, metering = false, output = ctx.destinati
     score.lanes.map((spec) => [spec.id, laneGraph(ctx, spec, { dry, echo, reverb: space })]),
   );
 
+  const channelMeters = new Map();
+  const channelSamples = new Float32Array(2048);
+  if (metering) {
+    for (const [id, lane] of lanes) {
+      const taps = lane.strips.map((strip) => {
+        const meter = ctx.createAnalyser();
+        meter.fftSize = channelSamples.length;
+        strip.enabled.connect(meter);
+        lane.nodes.push(meter);
+        return meter;
+      });
+      channelMeters.set(id, taps);
+    }
+  }
+  function peak(meter, buffer) {
+    meter.getFloatTimeDomainData(buffer);
+    let level = 0;
+    for (const sample of buffer) level = Math.max(level, Math.abs(sample));
+    return level;
+  }
   function updateEnabled(time) {
     const solo = [...lanes.values()].some((lane) => lane.mix.solo);
     for (const lane of lanes.values()) {
@@ -268,12 +288,13 @@ export function createMixer(ctx, score, metering = false, output = ctx.destinati
 
   return {
     levels() {
-      return meters.map((m) => {
-        m.getFloatTimeDomainData(samples);
-        let peak = 0;
-        for (const v of samples) peak = Math.max(peak, Math.abs(v));
-        return peak;
-      });
+      return meters.map((meter) => peak(meter, samples));
+    },
+    channelLevel(id) {
+      let level = 0;
+      for (const tap of channelMeters.get(id) ?? [])
+        level = Math.max(level, peak(tap, channelSamples));
+      return level;
     },
     note(note, time, sample) {
       const lane = lanes.get(note.laneId);

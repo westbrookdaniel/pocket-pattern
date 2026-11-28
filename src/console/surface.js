@@ -1,3 +1,4 @@
+import { commandRank, normalizeSearch } from './command-search.js';
 import { cursorHelp } from './tooltips.js';
 import { consoleScrollbar } from './scrollbar.js';
 import { lettering } from './lettering.js';
@@ -180,6 +181,8 @@ export function surface() {
       category,
       layout,
       headings,
+      aliases,
+      placeholder,
       toolbar,
       onHighlight,
       onClose,
@@ -267,7 +270,7 @@ export function surface() {
     search.autocomplete = 'off';
     search.spellcheck = false;
     search.className = 'command-search';
-    search.placeholder = 'Type to search…';
+    search.placeholder = placeholder ?? 'Type to search…';
     search.ariaLabel = 'Search ' + title;
     const empty = document.createElement('p');
     empty.className = 'search-empty';
@@ -313,24 +316,11 @@ export function surface() {
           if (menu.rows[i]) audition(rows.indexOf(menu.rows[i]));
         }),
     };
-    const fold = (v) => v.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
     search.oninput = () => {
       onQuery?.(search.value);
-      const query = fold(search.value).trim();
+      const query = normalizeSearch(search.value);
       popup.toggleAttribute('data-filtered', !!query);
-      const words = query.split(/\s+/);
-      const matches = rows.map((b) => {
-        const label = fold(b.ariaLabel);
-        if (label.startsWith(query)) return [b, 0];
-        if (words.every((word) => label.includes(word))) return [b, 1];
-        let at = 0;
-        for (const ch of query.replace(/\s/g, '')) {
-          at = label.indexOf(ch, at);
-          if (at < 0) return [b, Infinity];
-          at++;
-        }
-        return [b, 2];
-      });
+      const matches = rows.map((b) => [b, commandRank(query, b.ariaLabel, aliases?.[b.ariaLabel])]);
       menu.rows = matches
         .filter(([, rank]) => rank < Infinity)
         .sort((a, b) => a[1] - b[1])
