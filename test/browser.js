@@ -1,3 +1,4 @@
+import { checkSongLayout } from './song-layout-browser.js';
 import { checkReload } from './reload-browser.js';
 import { checkAudit } from './audit-browser.js';
 import { checkConsole } from './console-browser.js';
@@ -186,6 +187,7 @@ try {
     await button('Restore').first().click();
     assert.deepEqual(await saved(), copied);
   });
+  await session(wav, checkSongLayout, true);
   await session(wav, checkConsole, true);
   await session(wav, checkAudit, true);
   await session(wav, checkReload, true);

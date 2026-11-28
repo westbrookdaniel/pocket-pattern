@@ -11,6 +11,7 @@ import { rotatePlayers } from '../studio/jam-settings.js';
 import { joinArea } from '../studio/area-join.js';
 import { curves } from '../audio/expression.js';
 import { defaultPoints, envelopeScreen } from './envelopes.js';
+import { songView } from './song-view.js';
 import { surface } from './surface.js';
 import { chrome, box, bevel, clamp, digits, modes, text } from './paint.js';
 import {
@@ -195,6 +196,7 @@ export function consolePlayer(api) {
     surfaceUI.close();
     api.stopPreview();
     s.page = mode;
+    surfaceUI.songMode(mode === 'Song' || mode === 'Options');
     s.pasteArea = null;
     s.anchor = null;
     message = '';
@@ -617,14 +619,7 @@ export function consolePlayer(api) {
             moveTo(24, s.bar);
           },
         ],
-        [
-          s.world ? 'Cancel World view' : 'World view',
-          () => {
-            s.world = !s.world;
-            s.firstLane = 0;
-            s.firstBar = 0;
-          },
-        ],
+        [s.world ? 'Cancel World view' : 'World view', toggleWorld],
       ];
     if (c)
       items.push(
@@ -696,6 +691,11 @@ export function consolePlayer(api) {
       ['Help', help],
     );
     menu('Song track', items);
+  }
+  function toggleWorld() {
+    s.world = !s.world;
+    if (s.world) s.lane = Math.min(s.lane, laneCount - 1);
+    s.firstLane = s.firstBar = 0;
   }
   function displayPreference(value) {
     try {
@@ -833,7 +833,12 @@ export function consolePlayer(api) {
           );
         }
       }
-    } else moveTo((s.page === 'Video' ? s.videoLane : s.lane) + dy, s.bar + dx);
+    } else {
+      const gridFocus = s.page === 'Song' && document.activeElement?.closest('.song-scroll');
+      moveTo((s.page === 'Video' ? s.videoLane : s.lane) + dy, s.bar + dx);
+      if (gridFocus)
+        songScreen.root.querySelector('.song-row [aria-current]')?.focus({ preventScroll: true });
+    }
     draw();
   }
   function fileBank(index) {
@@ -937,6 +942,17 @@ export function consolePlayer(api) {
   });
   editorController(open);
   const tabs = ['Song', 'Video', 'Jam', 'Files', 'CD', 'Options'];
+  const songScreen = songView(surfaceUI.frame, {
+    mode: (i) => go(tabs[i]),
+    tempo: run(tempo),
+    play: run(play),
+    menu: run(context),
+    library: run(() => library()),
+    world: run(toggleWorld),
+    track: run(trackClick),
+    edit: run(editRiff),
+  });
+  surfaceUI.host.addEventListener('console-back', run(back));
   function draw() {
     if (surfaceUI.host.hidden) {
       if (document.body.classList.contains('console-editor')) {
@@ -1005,6 +1021,20 @@ export function consolePlayer(api) {
         : s.page === 'Riff'
           ? s.inst
           : (atRiff() ?? riff())?.name;
+    const htmlSong = s.page === 'Song' || s.page === 'Options';
+    surfaceUI.songMode(htmlSong);
+    if (htmlSong) {
+      songScreen.render({
+        samples: api.samples().length,
+        song: p,
+        s,
+        pos,
+        clock,
+        detail,
+        status: performance.now() < messageUntil || s.anchor || s.pasteArea ? status : '',
+      });
+      return;
+    }
     surfaceUI.start();
     if (s.page === 'Jam') {
       jamScreen(ui);
@@ -1123,6 +1153,7 @@ export function consolePlayer(api) {
       e.metaKey
     )
       return;
+    if (surfaceUI.menu && e.target.closest('.song-close') && ['Enter', ' '].includes(e.key)) return;
     if (surfaceUI.menu?.form && e.key !== 'Escape') return;
     if (
       surfaceUI.menu &&
@@ -1155,7 +1186,9 @@ export function consolePlayer(api) {
     }
     if (
       (e.key === 'Enter' || e.key === ' ') &&
-      e.target.closest('.ps-pad, .ps-hotspots button[tabindex="0"]') &&
+      e.target.closest(
+        '.song-toolbar button, .song-tools button, .ps-pad, .ps-hotspots button[tabindex="0"]',
+      ) &&
       !surfaceUI.menu
     )
       return;
@@ -1248,6 +1281,7 @@ export function consolePlayer(api) {
     true,
   );
   surfaceUI.host.oncontextmenu = (e) => {
+    if (surfaceUI.menu) return;
     e.preventDefault();
     context();
   };

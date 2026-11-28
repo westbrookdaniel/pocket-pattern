@@ -72,16 +72,63 @@ export function surface() {
     targets.replaceChildren(...buttons);
     if (found) buttons.find((b) => b.dataset.zone === found)?.focus({ preventScroll: true });
   }
+  let songRoot, restoreFocus;
+  function songMode(active) {
+    if (host.classList.contains('song-mode') === active) return;
+    host.classList.toggle('song-mode', active);
+    (active ? frame : pixels).append(popup);
+    songRoot = active ? frame.querySelector('.song-console') : null;
+  }
+  function positionPopup() {
+    if (!songRoot || popup.hidden) return;
+    const edge = songRoot.querySelector('.song-tools').getBoundingClientRect().bottom;
+    const y = Math.round(edge - frame.getBoundingClientRect().top);
+    frame.style.setProperty('--menu-top', (frame.clientHeight - y < 220 ? 8 : y) + 'px');
+  }
+  new ResizeObserver(positionPopup).observe(frame);
+  popup.addEventListener('keydown', (e) => {
+    if (!songRoot || e.key !== 'Tab') return;
+    const controls = popup.querySelectorAll('button:not(:disabled),input:not(:disabled)');
+    const start = controls[0],
+      end = controls[controls.length - 1];
+    if (e.shiftKey && document.activeElement === start) {
+      e.preventDefault();
+      end.focus();
+    } else if (!e.shiftKey && document.activeElement === end) {
+      e.preventDefault();
+      start.focus();
+    }
+  });
+  function beginPopup() {
+    const opener = restoreFocus || document.activeElement;
+    close();
+    restoreFocus = opener;
+    targets.inert = true;
+    if (songRoot) songRoot.inert = true;
+    popup.hidden = false;
+    positionPopup();
+  }
+  function dismissButton() {
+    if (!songRoot) return;
+    const btn = document.createElement('button');
+    btn.className = 'song-close';
+    btn.type = 'button';
+    btn.ariaLabel = 'Close menu';
+    btn.textContent = '×';
+    btn.onclick = () => host.dispatchEvent(new Event('console-back'));
+    popup.append(btn);
+  }
   function close() {
     menu = null;
     popup.hidden = true;
     targets.inert = false;
     popup.replaceChildren();
+    if (songRoot) songRoot.inert = false;
+    if (restoreFocus?.isConnected) restoreFocus.focus({ preventScroll: true });
+    restoreFocus = null;
   }
   function open(title, items, { index = 0, side, audition, back } = {}) {
-    close();
-    targets.inert = true;
-    popup.hidden = false;
+    beginPopup();
     popup.ariaLabel = title;
     const h = document.createElement('header');
     h.textContent = title;
@@ -102,6 +149,7 @@ export function surface() {
     });
     list.append(...rows);
     popup.append(h, list);
+    dismissButton();
     menu = { rows, index, side, audition, back };
     focus(index);
   }
@@ -112,9 +160,7 @@ export function surface() {
     menu.rows[menu.index].scrollIntoView({ block: 'nearest' });
   }
   function form(title, fields, apply) {
-    close();
-    targets.inert = true;
-    popup.hidden = false;
+    beginPopup();
     popup.ariaLabel = title;
     const h = document.createElement('header');
     h.textContent = title;
@@ -144,6 +190,7 @@ export function surface() {
       apply(values);
     };
     popup.append(h, f);
+    dismissButton();
     let character = 0;
     const alphabet = ' ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
     menu = {
@@ -191,6 +238,8 @@ export function surface() {
   }
   return {
     host,
+    frame,
+    songMode,
     g,
     hit,
     control,

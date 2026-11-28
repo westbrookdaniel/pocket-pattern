@@ -89,7 +89,7 @@
     display size. Open a capture to inspect it at full resolution.
   </p>
   <nav>
-    <a href="/">Play the studio</a><a href="#playback">Watch playback</a
+    <a href="/">Play the studio</a><a href="#responsive">Responsive Song comparison</a><a href="#playback">Watch playback</a
     ><a href="workspace.html">Earlier workspace comparison</a
     ><a href="https://archive.org/download/music-2000-europe-en-fr-de-es-it/Music2000_Manual.pdf"
       >Instruction manual</a
@@ -112,11 +112,9 @@
       </figure>
     </div>
     <p>
-      The toolbar occupies the top left. Tempo and position sit above a single action strip.
-      Eighteen bars run across the normal grid, with eight numbered channels visible. The icon marks
-      the top-left cell of a riff. The rest of the rectangle reserves its duration and channels. The
-      original’s four memory bars refer to console resources. The browser shows approximate project
-      usage.
+      The PlayStation grid shows eight channels and eighteen bars. The browser fits rows and bars to
+      the available space. Both mark the start of a riff with an instrument icon. The coloured cells
+      beside and below it show how many bars and channels the riff occupies.
     </p>
     <p class="source">
       <a
@@ -126,6 +124,16 @@
       ·
       <a href="https://gamefabrique.com/games/mtv-music-generator/">Original capture or footage</a>
     </p>
+  </section>
+  <section id="responsive">
+    <h2>Song track before and after</h2>
+    <p>Keyboard focus lights the bevel of the active control. <a href="assets/song-focus.webp">Inspect the focused toolbar.</a></p>
+    <div class="pair">
+      <figure><figcaption>Previous canvas · 1366 × 820</figcaption><a href="assets/song-before.webp"><img src="assets/song-before.webp" alt="Previous Song track with side margins and a controller strip"></a></figure>
+      <figure><figcaption>Responsive HTML · 1366 × 820</figcaption><a href="assets/console-song.webp"><img src="assets/console-song.webp" alt="Song track fills the browser window with native controls and more visible bars"></a></figure>
+      <figure><figcaption>Phone · 390 × 844</figcaption><a href="assets/console-phone.webp"><img src="assets/console-phone.webp" alt="Song track with a stacked toolbar and touch-sized cells"></a></figure>
+      <figure><figcaption>Phone · Song menu</figcaption><a href="assets/song-menu-phone.webp"><img src="assets/song-menu-phone.webp" alt="Song menu with an integrated focus rim over the phone timeline"></a></figure>
+    </div>
   </section>
   <section>
     <h2>Riff library</h2>
@@ -364,9 +372,9 @@
     <h2>World view, source player and phone</h2>
     <div class="more">
       <figure>
-        <figcaption>World view · 24 channels, 50 bars</figcaption>
+        <figcaption>World view · compact channel and bar grid</figcaption>
         <a href="assets/console-world.webp"
-          ><img src="assets/console-world.webp" alt="World view · 24 channels, 50 bars"
+          ><img src="assets/console-world.webp" alt="World view · compact channel and bar grid"
         /></a>
       </figure>
       <figure>
@@ -376,9 +384,9 @@
         /></a>
       </figure>
       <figure>
-        <figcaption>Portrait phone · the same 4:3 screen</figcaption>
+        <figcaption>Portrait phone · responsive Song track</figcaption>
         <a href="assets/console-phone.webp"
-          ><img src="assets/console-phone.webp" alt="Portrait phone · the same 4:3 screen"
+          ><img src="assets/console-phone.webp" alt="Portrait phone · responsive Song track"
         /></a>
       </figure>
       <figure>
@@ -399,7 +407,7 @@
       poster="assets/console-song.webp"
       src="assets/console-playback.mp4"
     ></video>
-    <p>Silent screen recording of live song playback, the video timeline and a two-player jam.</p>
+    <p>Earlier canvas build showing song playback, the video timeline and a two-player jam.</p>
   </section>
   <section>
     <h2>Voice and mixer</h2>

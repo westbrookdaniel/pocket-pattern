@@ -18,7 +18,7 @@ export async function checkConsole(page) {
   assert.equal((await song()).lanes[7].clips[0].bar, 0);
   await press('Delete');
   assert.ok(!(await song()).lanes[7].clips.some((c) => c.bar === 0));
-  await click('Open screen menu');
+  await click('Screen menu');
   await click('Undo');
   assert.ok((await song()).lanes[7].clips.some((c) => c.bar === 0));
   await click('Track 2, bar 2');

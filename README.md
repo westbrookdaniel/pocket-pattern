@@ -1,6 +1,6 @@
 # Pocket Pattern
 
-A browser recreation of the PlayStation Music 2000 editor. The default display uses a 480 × 360 raster, a six-icon toolbar, a status strip, an eight-channel by eighteen-bar viewport, and a controller-driven cursor. The coloured tiles, sample waveform, counters, menus and song data are all live. The graphics are drawn locally. Original screenshots appear in the separate [comparison gallery](http://localhost:4178/review/).
+A browser recreation of the PlayStation Music 2000 editor. Song track uses a responsive HTML toolbar, menus and a scrollable timeline. Larger windows show more bars and channels. World view fits smaller cells in the same space. The other console screens retain the 480 × 360 canvas and controller strip. The coloured tiles, sample waveform, counters, menus and song data are all live. The graphics are drawn locally. Original screenshots appear in the separate [comparison gallery](http://localhost:4178/review/).
 
 ## Play
 

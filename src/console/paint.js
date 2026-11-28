@@ -52,7 +52,7 @@ function ellipse(g, x, y, rx, ry, color, angle = 0) {
   g.fill();
 }
 let texture;
-function background(g) {
+export function background(g) {
   if (!texture) {
     texture = document.createElement('canvas');
     texture.width = W;
@@ -80,7 +80,7 @@ export const modes = [
   'CD player',
   'Options',
 ];
-function symbol(g, i, x, y, active) {
+export function symbol(g, i, x, y, active) {
   g.save();
   g.translate(x, y);
   const light = active ? '#f5f8fb' : '#626469',
@@ -194,6 +194,14 @@ export function displayNumber(g, value, x, y, w, h) {
     });
   });
 }
+export function projectLevels(song, samples) {
+  return [
+    Math.min(1, samples / 16),
+    Math.min(1, (song.riffs.length + song.lanes.length) / 64),
+    Math.min(1, song.visuals.length / 32),
+    Math.min(1, JSON.stringify({ bars: song.bars, lanes: song.lanes.length }).length / 256),
+  ];
+}
 export function chrome(
   g,
   { tab, song, bar, seconds, total, beat, playing, status, detail, samples },
@@ -219,12 +227,7 @@ export function chrome(
       .join(':');
   displayNumber(g, time(total), 351, 36, 53, 7);
   displayNumber(g, time(seconds), 351, 47, 53, 7);
-  const levels = [
-    Math.min(1, samples / 16),
-    Math.min(1, (song.riffs.length + song.lanes.length) / 64),
-    Math.min(1, song.visuals.length / 32),
-    Math.min(1, JSON.stringify({ bars: song.bars, lanes: song.lanes.length }).length / 256),
-  ];
+  const levels = projectLevels(song, samples);
   for (let i = 0; i < 4; i++) {
     const x = 428 + i * 9;
     box(g, x, 18, 9, 35, '#0a1016');
@@ -329,6 +332,9 @@ export function tile(g, x, y, w, h, kind, head = true, variant = 0) {
   box(g, x + w - 3, y + 2, 2, h - 2, '#00000049');
   box(g, x + 2, y + h - 3, w - 3, 2, '#00000045');
   if (!head || w < 9 || h < 9) return;
+  tileGlyph(g, x, y, w, h, kind, variant);
+}
+export function tileGlyph(g, x, y, w, h, kind, variant) {
   const k = Math.min(1, (w - 2) / 17, (h - 3) / 20);
   g.save();
   g.translate(x + Math.round((w - 16 * k) / 2), y + Math.round((h - 19 * k) / 2));
