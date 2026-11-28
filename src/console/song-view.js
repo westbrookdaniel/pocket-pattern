@@ -40,7 +40,7 @@ export function songView(frame, actions) {
       <div class="song-transport song-shell">
         <button class="song-tempo" type="button" aria-label="Set tempo"><span class="song-leds" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span><b></b> BPM</span></button>
         <div class="song-lcd"><strong></strong><b aria-label="Bar"></b><div class="transport-times"><time aria-label="Song position"></time><time aria-label="Song duration"></time></div></div>
-        <button class="transport-key" data-cmd="home" aria-label="Return to start" title="Return to start">|◀</button><button class="song-play" type="button" aria-label="Start or stop playback"></button><button class="transport-key record-key" data-cmd="record" aria-label="Record" title="Record">●</button><button class="transport-key" data-cmd="cycle" aria-label="Cycle playback" title="Cycle playback">↻</button>
+        <button class="transport-key" data-cmd="home" aria-label="Return to start" title="Return to start"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h2v12H2zM14 2v12L5 8z"/></svg></button><button class="song-play" type="button" aria-label="Start or stop playback"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="play-icon" d="M3 2v12l11-6z"/><path class="stop-icon" d="M2 2h12v12H2z"/></svg><span>Play</span></button><button class="transport-key record-key" data-cmd="record" aria-label="Record" title="Record">●</button><button class="transport-key" data-cmd="cycle" aria-label="Cycle playback" title="Cycle playback">↻</button>
       </div>
       <button class="transport-key options-key" data-cmd="options" aria-label="Options" title="Options" aria-haspopup="dialog"></button>
     </header>
@@ -125,9 +125,51 @@ export function songView(frame, actions) {
   function label(el, value) {
     if (el.textContent !== value) el.textContent = value;
   }
+  function updateTransport(song, s, pos, clock) {
+    const capture = s.take || s.voiceDisplay;
+    lettering(
+      bar,
+      capture?.countdown
+        ? String(capture.countdown)
+        : digits(
+            Math.floor(
+              capture?.mode === 'review' ? (capture.first ?? s.bar) : (s.playhead ?? s.bar),
+            ) + 1,
+          ),
+      true,
+    );
+    bar.classList.toggle('counting', Boolean(capture?.countdown));
+    label(
+      positionTime,
+      pos === null && s.jamRunning ? s.jamTime : elapsed(clock.secondsAt(pos ?? s.bar)),
+    );
+    label(durationTime, elapsed(clock.secondsAt(song.bars)));
+    lettering(
+      bpm,
+      capture
+        ? capture.bpm
+          ? String(capture.bpm)
+          : '—'
+        : String(
+            Number(
+              (
+                clock.tempos[Math.min(song.bars - 1, Math.floor(pos ?? s.bar))] ?? song.bpm
+              ).toFixed(1),
+            ),
+          ),
+      true,
+    );
+    bpm.classList.toggle('pending-tempo', Boolean(capture?.guessing));
+    leds.forEach((led, i) =>
+      led.classList.toggle('lit', pos !== null ? Math.floor(pos * 4) % 4 === i : s.jamBeat === i),
+    );
+    label(play.lastElementChild, pos === null && !s.jamRunning ? 'Play' : 'Stop');
+    play.setAttribute('aria-pressed', String(pos !== null || s.jamRunning));
+  }
   return {
     root,
     updateHead: grid.updateHead,
+    updateTransport,
     updateLevels: grid.updateLevels,
     render({ song, s, pos, clock, status, detail, samples, panel }) {
       root.dataset.screen = panel || s.page;
@@ -174,45 +216,7 @@ export function songView(frame, actions) {
       panelHost.hidden = !panel;
       deck.hidden = Boolean(panel);
       label(name, song.name);
-      const capture = s.take || s.voiceDisplay;
-      lettering(
-        bar,
-        capture?.countdown
-          ? String(capture.countdown)
-          : digits(
-              Math.floor(
-                capture?.mode === 'review' ? (capture.first ?? s.bar) : (s.playhead ?? s.bar),
-              ) + 1,
-            ),
-        true,
-      );
-      bar.classList.toggle('counting', Boolean(capture?.countdown));
-      label(
-        positionTime,
-        pos === null && s.jamRunning ? s.jamTime : elapsed(clock.secondsAt(pos ?? s.bar)),
-      );
-      label(durationTime, elapsed(clock.secondsAt(song.bars)));
-      lettering(
-        bpm,
-        capture
-          ? capture.bpm
-            ? String(capture.bpm)
-            : '—'
-          : String(
-              Number(
-                (
-                  clock.tempos[Math.min(song.bars - 1, Math.floor(pos ?? s.bar))] ?? song.bpm
-                ).toFixed(1),
-              ),
-            ),
-        true,
-      );
-      bpm.classList.toggle('pending-tempo', Boolean(capture?.guessing));
-      leds.forEach((led, i) =>
-        led.classList.toggle('lit', pos !== null ? Math.floor(pos * 4) % 4 === i : s.jamBeat === i),
-      );
-      label(play, pos === null && !s.jamRunning ? '▶ Play' : '■ Stop');
-      play.setAttribute('aria-pressed', String(pos !== null || s.jamRunning));
+      updateTransport(song, s, pos, clock);
       const isSong = s.page === 'Song';
       const titles = {
         Song: s.world ? 'World view' : 'Song track',

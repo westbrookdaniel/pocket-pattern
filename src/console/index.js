@@ -30,7 +30,7 @@ import { collectArea, pasteArea } from '../studio/area.js';
 import { cloneRegion, splitRegion, joinNext } from '../studio/regions.js';
 import { clearCells, duplicateBar, restoreRegionTake } from '../studio/song-takes.js';
 import { blankRiff } from '../studio/riff.js';
-import { consoleDemo } from '../studio/factory.js';
+import { demoDisc } from '../studio/factory.js';
 import { riffControls } from './riff-controls.js';
 import { sampleControls } from './sample-controls.js';
 
@@ -588,15 +588,13 @@ export function consolePlayer(api) {
     ]);
   }
   function fileList() {
-    return s.fileDisc
-      ? [{ id: 'factory-ion-drive', name: 'Ion Drive' }]
-      : memorySlots(api.state.songs);
+    return s.fileDisc ? demoDisc : memorySlots(api.state.songs);
   }
   function loadSlot() {
     const q = fileList()[s.slot];
     if (!q) return files();
     if (!api.state.songs.some((a) => a.id === q.id)) {
-      api.state.replace('load demo', consoleDemo());
+      api.state.replace('load demo', q.load());
     }
     api.activate(q.id);
     reset();
@@ -2054,28 +2052,38 @@ export function consolePlayer(api) {
     });
     s.followCursor = false;
   }
+  let timelinePlaying = false;
   function tick(now) {
     if (surfaceUI.host.hidden) return;
-    if (!document.hidden && !panel && s.page === 'Song' && !s.take)
-      songScreen.updateHead(api.position());
+    const onTimeline = !document.hidden && !panel && s.page === 'Song' && !s.take;
+    const pos = document.hidden ? null : api.position();
+    if (onTimeline) {
+      s.playhead = pos;
+      songScreen.updateHead(pos);
+    }
     if (now - frame >= 65) {
       frame = now;
       if (!document.hidden) {
         gamepad(now);
         if (!panel && s.page === 'Song') songScreen.updateLevels();
-        if (
+        const expired = messageUntil && now >= messageUntil;
+        const take = s.take || api.inlineRecording();
+        if (onTimeline && model() === lastSong && !recorder.active() && !take && !expired) {
+          if (pos !== null || timelinePlaying) songScreen.updateTransport(lastSong, s, pos, clock);
+        } else if (
           (panel && ['Voice', 'Samples'].includes(api.page())) ||
-          s.take ||
+          take ||
           recorder.active() ||
-          api.position() !== null ||
+          pos !== null ||
           s.page === 'Jam' ||
           s.page === 'Samples' ||
           s.page === 'CD' ||
-          (messageUntil && now >= messageUntil)
+          expired
         ) {
           if (now >= messageUntil) messageUntil = 0;
           draw();
         }
+        timelinePlaying = onTimeline && pos !== null;
       }
     }
     raf = requestAnimationFrame(tick);

@@ -1,7 +1,7 @@
 import { checkRiffWorkflow } from './riff-workflow-browser.js';
 import { checkSongTake } from './song-take-browser.js';
 import { checkEditing } from './editing-browser.js';
-import { navigate, switchSong } from './console-nav.js';
+import { click, navigate, switchSong } from './console-nav.js';
 import { checkSongLayout } from './song-layout-browser.js';
 import { checkReload } from './reload-browser.js';
 import { checkAudit } from './audit-browser.js';
@@ -27,7 +27,7 @@ const server = createServer((_req, res) => {
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const url = 'http://127.0.0.1:' + server.address().port;
 const tmp = await mkdtemp(join(tmpdir(), 'pocket-audio-test-'));
-async function session(wav, run, consoleMode = false) {
+async function session(wav, run, initialSong = 'Night Transit') {
   const browser = await chromium.launch({
     channel: process.env.CHROME_CHANNEL ?? 'chrome',
     args: [
@@ -43,8 +43,13 @@ async function session(wav, run, consoleMode = false) {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(url);
-    if (!consoleMode) {
-      await switchSong(page, 'Night Transit');
+    if (initialSong === 'Ion Drive') {
+      await click(page, 'Load and save');
+      await click(page, 'Demo disc');
+      await click(page, 'Select song slot 2');
+      await click(page, 'Load song slot');
+    } else if (initialSong === 'Night Transit') {
+      await switchSong(page, initialSong);
       await navigate(page, 'Voice');
     }
     const button = (name) => page.getByRole('button', { name, exact: true });
@@ -202,13 +207,13 @@ try {
     await button('Restore').first().click();
     assert.deepEqual(await saved(), copied);
   });
-  await session(root + 'src/audio/example.wav', checkSongTake, true);
-  await session(wav, checkRiffWorkflow, true);
-  await session(wav, checkSongLayout, true);
-  await session(wav, checkEditing, true);
-  await session(wav, checkConsole, true);
-  await session(wav, checkAudit, true);
-  await session(wav, checkReload, true);
+  await session(root + 'src/audio/example.wav', checkSongTake, 'Fut Beat');
+  await session(wav, checkRiffWorkflow, 'Fut Beat');
+  await session(wav, checkSongLayout, 'Ion Drive');
+  await session(wav, checkEditing, 'Ion Drive');
+  await session(wav, checkConsole, 'Ion Drive');
+  await session(wav, checkAudit, 'Ion Drive');
+  await session(wav, checkReload, 'Fut Beat');
   await session(wav, (page) => checkStudio(page, tmp));
   await session(wav, async (page) => {
     await checkMasterMixer(page);

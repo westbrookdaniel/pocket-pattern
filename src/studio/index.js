@@ -181,14 +181,16 @@ export function startStudio(voice) {
       );
     const bar = Math.max(0, Math.floor(pos)),
       beat = Math.floor((pos % 1) * 4);
-    $('song-pos').textContent = String(bar + 1).padStart(3, '0') + '.' + (beat + 1);
+    const positionText = String(bar + 1).padStart(3, '0') + '.' + (beat + 1);
+    if ($('song-pos').textContent !== positionText) $('song-pos').textContent = positionText;
     if (timedSong !== state.song) {
       timedSong = state.song;
       clockMap = conductor(timedSong);
     }
     const secs = Math.floor(clockMap.secondsAt(pos));
-    $('song-time').textContent =
+    const timeText =
       String(Math.floor(secs / 60)).padStart(2, '0') + ':' + String(secs % 60).padStart(2, '0');
+    if ($('song-time').textContent !== timeText) $('song-time').textContent = timeText;
     if (page === 'Video') drawVideo?.(pos);
   }
   function tick() {

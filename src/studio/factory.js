@@ -1,3 +1,4 @@
+import futBeat from './fut-beat.json' with { type: 'json' };
 import { emptySong, makeLane, placeClip, uid } from './project.js';
 const note = (instrument, step, pitch, length = 1, velocity = 0.78) => ({
   instrument,
@@ -162,3 +163,8 @@ export function consoleDemo() {
   ];
   return s;
 }
+
+export const demoDisc = [
+  { id: futBeat.id, name: futBeat.name, load: () => structuredClone(futBeat) },
+  { id: 'factory-ion-drive', name: 'Ion Drive', load: consoleDemo },
+];

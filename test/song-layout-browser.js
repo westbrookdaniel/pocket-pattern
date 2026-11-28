@@ -72,9 +72,9 @@ export async function checkSongLayout(page, button) {
   );
   const playhead = page.locator('.song-playhead');
   await playhead.waitFor({ state: 'visible' });
-  const start = await playhead.evaluate((el) => parseFloat(el.style.left));
+  const start = await playhead.evaluate((el) => el.getBoundingClientRect().x);
   await page.waitForFunction(
-    (x) => parseFloat(document.querySelector('.song-playhead').style.left) > x,
+    (x) => document.querySelector('.song-playhead').getBoundingClientRect().x > x,
     start,
   );
   assert.equal(await page.locator('.song-timeline.world').count(), 0);

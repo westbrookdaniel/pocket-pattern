@@ -1,0 +1,209 @@
+{
+  "version": 1,
+  "id": "factory-fut-beat",
+  "name": "Fut Beat",
+  "bpm": 120,
+  "bars": 20,
+  "lanes": [
+    {
+      "id": "fut-sub-bass-lane",
+      "name": "Bass",
+      "mix": {"volume": 0.76, "pan": 0, "mute": false, "solo": false, "delay": 0, "reverb": 0, "cutoff": 20000},
+      "automation": [],
+      "clips": [
+        {"id": "fut-sub-bass-lane-1", "riff": "fut-sub", "bar": 0, "transpose": 0, "gain": 1},
+        {"id": "fut-sub-bass-lane-2", "riff": "fut-sub", "bar": 1, "transpose": 0, "gain": 1},
+        {"id": "fut-sub-bass-lane-3", "riff": "fut-sub", "bar": 2, "transpose": 0, "gain": 1},
+        {"id": "fut-sub-bass-lane-4", "riff": "fut-sub", "bar": 3, "transpose": 0, "gain": 1},
+        {"id": "fut-sub-bass-lane-5", "riff": "fut-sub", "bar": 4, "transpose": 0, "gain": 1},
+        {"id": "fut-sub-bass-lane-6", "riff": "fut-sub", "bar": 5, "transpose": 0, "gain": 1},
+        {"id": "fut-sub-bass-lane-7", "riff": "fut-sub", "bar": 6, "transpose": 0, "gain": 1},
+        {"id": "fut-sub-bass-lane-8", "riff": "fut-sub", "bar": 7, "transpose": 0, "gain": 1},
+        {"id": "fut-sub-bass-lane-9", "riff": "fut-sub", "bar": 8, "transpose": 0, "gain": 1},
+        {"id": "fut-sub-bass-lane-10", "riff": "fut-sub", "bar": 9, "transpose": 0, "gain": 1},
+        {"id": "fut-sub-bass-lane-11", "riff": "fut-sub", "bar": 10, "transpose": 0, "gain": 1},
+        {"id": "fut-sub-bass-lane-12", "riff": "fut-sub", "bar": 11, "transpose": 0, "gain": 1},
+        {"id": "fut-sub-bass-lane-13", "riff": "fut-sub", "bar": 12, "transpose": 0, "gain": 1},
+        {"id": "fut-sub-bass-lane-14", "riff": "fut-sub", "bar": 13, "transpose": 0, "gain": 1},
+        {"id": "fut-sub-bass-lane-15", "riff": "fut-sub", "bar": 14, "transpose": 0, "gain": 1},
+        {"id": "fut-sub-bass-lane-16", "riff": "fut-sub", "bar": 15, "transpose": 0, "gain": 1},
+        {"id": "fut-sub-bass-lane-17", "riff": "fut-sub", "bar": 16, "transpose": 0, "gain": 1},
+        {"id": "fut-sub-bass-lane-18", "riff": "fut-sub", "bar": 17, "transpose": 0, "gain": 1},
+        {"id": "fut-sub-bass-lane-19", "riff": "fut-sub", "bar": 18, "transpose": 0, "gain": 1},
+        {"id": "fut-sub-bass-lane-20", "riff": "fut-sub", "bar": 19, "transpose": 0, "gain": 1}
+      ]
+    },
+    {
+      "id": "fut-breakbeat-lane",
+      "name": "Drums",
+      "mix": {"volume": 0.76, "pan": 0, "mute": false, "solo": false, "delay": 0, "reverb": 0, "cutoff": 20000},
+      "automation": [],
+      "clips": [
+        {"id": "fut-breakbeat-lane-3", "riff": "fut-break", "bar": 2, "transpose": 0, "gain": 1},
+        {"id": "fut-breakbeat-lane-5", "riff": "fut-break", "bar": 4, "transpose": 0, "gain": 1},
+        {"id": "fut-breakbeat-lane-6", "riff": "fut-break", "bar": 5, "transpose": 0, "gain": 1},
+        {"id": "fut-breakbeat-lane-7", "riff": "fut-break", "bar": 6, "transpose": 0, "gain": 1},
+        {"id": "fut-breakbeat-lane-8", "riff": "fut-break", "bar": 7, "transpose": 0, "gain": 1},
+        {"id": "fut-breakbeat-lane-10", "riff": "fut-break", "bar": 9, "transpose": 0, "gain": 1},
+        {"id": "fut-breakbeat-lane-11", "riff": "fut-break", "bar": 10, "transpose": 0, "gain": 1},
+        {"id": "fut-breakbeat-lane-12", "riff": "fut-break", "bar": 11, "transpose": 0, "gain": 1},
+        {"id": "fut-breakbeat-lane-13", "riff": "fut-break", "bar": 12, "transpose": 0, "gain": 1},
+        {"id": "fut-breakbeat-lane-14", "riff": "fut-break", "bar": 13, "transpose": 0, "gain": 1},
+        {"id": "fut-breakbeat-lane-15", "riff": "fut-break", "bar": 14, "transpose": 0, "gain": 1},
+        {"id": "fut-breakbeat-lane-16", "riff": "fut-break", "bar": 15, "transpose": 0, "gain": 1}
+      ]
+    },
+    {
+      "id": "fut-plucks-lane",
+      "name": "Plucks",
+      "mix": {"volume": 0.76, "pan": 0, "mute": false, "solo": false, "delay": 0, "reverb": 0, "cutoff": 20000},
+      "automation": [],
+      "clips": [
+        {"id": "fut-plucks-lane-4", "riff": "fut-house", "bar": 3, "transpose": 0, "gain": 1},
+        {"id": "fut-plucks-lane-5", "riff": "fut-house", "bar": 4, "transpose": 0, "gain": 1},
+        {"id": "fut-plucks-lane-6", "riff": "fut-house", "bar": 5, "transpose": 0, "gain": 1},
+        {"id": "fut-plucks-lane-7", "riff": "fut-house", "bar": 6, "transpose": 0, "gain": 1},
+        {"id": "fut-plucks-lane-8", "riff": "fut-fill", "bar": 7, "transpose": 0, "gain": 1},
+        {"id": "fut-plucks-lane-13", "riff": "fut-house", "bar": 12, "transpose": 0, "gain": 1},
+        {"id": "fut-plucks-lane-14", "riff": "fut-house", "bar": 13, "transpose": 0, "gain": 1},
+        {"id": "fut-plucks-lane-15", "riff": "fut-house", "bar": 14, "transpose": 0, "gain": 1},
+        {"id": "fut-plucks-lane-16", "riff": "fut-fill", "bar": 15, "transpose": 0, "gain": 1},
+        {"id": "fut-plucks-lane-17", "riff": "fut-electro", "bar": 16, "transpose": 0, "gain": 1},
+        {"id": "fut-plucks-lane-18", "riff": "fut-electro", "bar": 17, "transpose": 0, "gain": 1},
+        {"id": "fut-plucks-lane-19", "riff": "fut-electro", "bar": 18, "transpose": 0, "gain": 1},
+        {"id": "fut-plucks-lane-20", "riff": "fut-electro", "bar": 19, "transpose": 0, "gain": 1}
+      ]
+    },
+    {
+      "id": "fut-stabs-lane",
+      "name": "Stabs",
+      "mix": {"volume": 0.76, "pan": 0, "mute": false, "solo": false, "delay": 0, "reverb": 0, "cutoff": 20000},
+      "automation": [],
+      "clips": [
+        {"id": "fut-stabs-lane-9", "riff": "fut-stabs", "bar": 8, "transpose": 0, "gain": 1},
+        {"id": "fut-stabs-lane-10", "riff": "fut-stabs", "bar": 9, "transpose": 0, "gain": 1},
+        {"id": "fut-stabs-lane-11", "riff": "fut-stabs", "bar": 10, "transpose": 0, "gain": 1},
+        {"id": "fut-stabs-lane-12", "riff": "fut-stabs", "bar": 11, "transpose": 0, "gain": 1}
+      ]
+    }
+  ],
+  "riffs": [
+    {
+      "id": "fut-sub",
+      "name": "Sub",
+      "color": 1,
+      "bars": 1,
+      "notes": [
+        {"instrument": "Bass", "step": 0, "pitch": 36, "length": 3, "velocity": 0.78},
+        {"instrument": "Bass", "step": 4, "pitch": 36, "length": 2, "velocity": 0.78},
+        {"instrument": "Bass", "step": 7, "pitch": 43, "length": 2, "velocity": 0.78},
+        {"instrument": "Bass", "step": 10, "pitch": 39, "length": 3, "velocity": 0.78},
+        {"instrument": "Bass", "step": 14, "pitch": 34, "length": 2, "velocity": 0.78}
+      ],
+      "source": "factory-sub-circuit"
+    },
+    {
+      "id": "fut-break",
+      "name": "Break",
+      "color": 0,
+      "bars": 1,
+      "notes": [
+        {"instrument": "Drums", "step": 0, "pitch": 36, "length": 1, "velocity": 0.93},
+        {"instrument": "Drums", "step": 6, "pitch": 36, "length": 1, "velocity": 0.93},
+        {"instrument": "Drums", "step": 10, "pitch": 36, "length": 1, "velocity": 0.93},
+        {"instrument": "Drums", "step": 4, "pitch": 38, "length": 1, "velocity": 0.78},
+        {"instrument": "Drums", "step": 12, "pitch": 38, "length": 1, "velocity": 0.78},
+        {"instrument": "Drums", "step": 0, "pitch": 42, "length": 1, "velocity": 0.67},
+        {"instrument": "Drums", "step": 2, "pitch": 42, "length": 1, "velocity": 0.48},
+        {"instrument": "Drums", "step": 4, "pitch": 42, "length": 1, "velocity": 0.67},
+        {"instrument": "Drums", "step": 6, "pitch": 42, "length": 1, "velocity": 0.48},
+        {"instrument": "Drums", "step": 8, "pitch": 42, "length": 1, "velocity": 0.67},
+        {"instrument": "Drums", "step": 10, "pitch": 42, "length": 1, "velocity": 0.48},
+        {"instrument": "Drums", "step": 12, "pitch": 42, "length": 1, "velocity": 0.67},
+        {"instrument": "Drums", "step": 14, "pitch": 42, "length": 1, "velocity": 0.48}
+      ],
+      "source": "factory-break-01"
+    },
+    {
+      "id": "fut-house",
+      "name": "House",
+      "bars": 1,
+      "color": 4,
+      "notes": [
+        {"instrument": "Pluck", "step": 0, "pitch": 60, "length": 1, "velocity": 0.8},
+        {"instrument": "Pluck", "step": 2, "pitch": 60, "length": 1, "velocity": 0.58},
+        {"instrument": "Pluck", "step": 4, "pitch": 67, "length": 1, "velocity": 0.8},
+        {"instrument": "Pluck", "step": 6, "pitch": 63, "length": 1, "velocity": 0.58},
+        {"instrument": "Pluck", "step": 8, "pitch": 60, "length": 1, "velocity": 0.8},
+        {"instrument": "Pluck", "step": 10, "pitch": 70, "length": 1, "velocity": 0.58},
+        {"instrument": "Pluck", "step": 12, "pitch": 60, "length": 1, "velocity": 0.8},
+        {"instrument": "Pluck", "step": 14, "pitch": 60, "length": 1, "velocity": 0.58}
+      ],
+      "source": "disc-0-4"
+    },
+    {
+      "id": "fut-fill",
+      "name": "Fill",
+      "bars": 1,
+      "color": 4,
+      "notes": [
+        {"instrument": "Pluck", "step": 0, "pitch": 60, "length": 1, "velocity": 0.8},
+        {"instrument": "Pluck", "step": 2, "pitch": 60, "length": 1, "velocity": 0.58},
+        {"instrument": "Pluck", "step": 4, "pitch": 67, "length": 1, "velocity": 0.8},
+        {"instrument": "Pluck", "step": 6, "pitch": 63, "length": 1, "velocity": 0.58},
+        {"instrument": "Pluck", "step": 8, "pitch": 60, "length": 1, "velocity": 0.8},
+        {"instrument": "Pluck", "step": 10, "pitch": 70, "length": 1, "velocity": 0.58},
+        {"pitch": 70, "channel": 0, "instrument": "Pluck", "length": 1, "velocity": 0.8, "step": 12},
+        {"pitch": 70, "channel": 0, "instrument": "Pluck", "length": 1, "velocity": 0.8, "step": 14}
+      ]
+    },
+    {
+      "id": "fut-stabs",
+      "name": "Stabs",
+      "bars": 1,
+      "color": 3,
+      "notes": [
+        {"instrument": "Keys", "step": 0, "pitch": 48, "length": 2, "velocity": 0.5},
+        {"instrument": "Keys", "step": 0, "pitch": 51, "length": 2, "velocity": 0.5},
+        {"instrument": "Keys", "step": 0, "pitch": 55, "length": 2, "velocity": 0.5},
+        {"instrument": "Keys", "step": 7, "pitch": 60, "length": 2, "velocity": 0.5},
+        {"instrument": "Keys", "step": 7, "pitch": 63, "length": 2, "velocity": 0.5},
+        {"instrument": "Keys", "step": 7, "pitch": 67, "length": 2, "velocity": 0.5},
+        {"instrument": "Keys", "step": 14, "pitch": 55, "length": 2, "velocity": 0.5},
+        {"instrument": "Keys", "step": 14, "pitch": 58, "length": 2, "velocity": 0.5},
+        {"instrument": "Keys", "step": 14, "pitch": 62, "length": 2, "velocity": 0.5}
+      ],
+      "source": "disc-1-3"
+    },
+    {
+      "id": "fut-electro",
+      "name": "Electro",
+      "bars": 1,
+      "color": 4,
+      "notes": [
+        {"instrument": "Pluck", "step": 0, "pitch": 60, "length": 1, "velocity": 0.8},
+        {"instrument": "Pluck", "step": 2, "pitch": 72, "length": 1, "velocity": 0.58},
+        {"instrument": "Pluck", "step": 4, "pitch": 67, "length": 1, "velocity": 0.8},
+        {"instrument": "Pluck", "step": 6, "pitch": 63, "length": 1, "velocity": 0.58},
+        {"instrument": "Pluck", "step": 8, "pitch": 58, "length": 1, "velocity": 0.8},
+        {"instrument": "Pluck", "step": 10, "pitch": 60, "length": 1, "velocity": 0.58},
+        {"instrument": "Pluck", "step": 12, "pitch": 72, "length": 1, "velocity": 0.8},
+        {"instrument": "Pluck", "step": 14, "pitch": 67, "length": 1, "velocity": 0.58}
+      ],
+      "source": "disc-7-4"
+    }
+  ],
+  "visuals": [
+    {"bar": 0, "layer": 0, "shape": "Wireframe", "color": 1, "speed": 1.25},
+    {"layer": 1, "bar": 0, "shape": "Text", "color": 5, "speed": 1, "caption": "Fut beat"},
+    {"bar": 2, "layer": 0, "shape": "Terrain", "color": 4, "speed": 1.5},
+    {"bar": 4, "layer": 0, "shape": "Tunnel", "color": 1, "speed": 1},
+    {"bar": 6, "layer": 0, "shape": "Wireframe", "color": 3, "speed": 1},
+    {"bar": 8, "layer": 0, "shape": "Wireframe", "color": 4, "speed": 1.5},
+    {"bar": 10, "layer": 0, "shape": "Terrain", "color": 1, "speed": 1},
+    {"bar": 12, "layer": 0, "shape": "Particles", "color": 3, "speed": 1},
+    {"bar": 14, "layer": 0, "shape": "Tunnel", "color": 5, "speed": 1},
+    {"bar": 16, "layer": 0, "shape": "Tunnel", "color": 0, "speed": 1.5},
+    {"bar": 18, "layer": 0, "shape": "Wireframe", "color": 2, "speed": 1.5}
+  ]
+}

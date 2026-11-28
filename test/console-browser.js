@@ -125,6 +125,7 @@ export async function checkConsole(page) {
   assert.equal((await song()).name, 'Night Transit');
   await click('Load and save');
   await click('Demo disc');
+  await click('Select song slot 2');
   await click('Load song slot');
   assert.equal((await song()).name, 'Ion Drive');
   const fixture = await song();

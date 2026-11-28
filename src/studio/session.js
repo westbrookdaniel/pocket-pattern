@@ -1,5 +1,5 @@
 import { validSong, emptySong } from './project.js';
-import { demoSong, consoleDemo } from './factory.js';
+import { demoSong, demoDisc } from './factory.js';
 
 import { catalogSource } from './riff-catalog.js';
 import { mergeLibrary } from './library-merge.js';
@@ -28,7 +28,7 @@ function initial(storage) {
     if (validSong(previous)) song = previous;
   } catch {}
   if (song) return { current: song.id, songs: [entry(song)], deleted: [] };
-  const demo = consoleDemo();
+  const demo = demoDisc[0].load();
   return { current: demo.id, songs: [entry(demoSong()), entry(demo)], deleted: [] };
 }
 export function session(storage, onWarning) {

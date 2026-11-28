@@ -1,3 +1,7 @@
+/* Keep repeat taps immediate while retaining pan, pinch and tool-specific gestures. */
+:where(button, a, input, select, textarea, summary, [role='button']) {
+  touch-action: manipulation;
+}
 :root {
   color-scheme: light;
   --metal: #e7e8e4;

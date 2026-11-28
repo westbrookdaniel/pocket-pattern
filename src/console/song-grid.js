@@ -113,17 +113,19 @@ export function songGrid(host, actions, image) {
     horizontal();
     vertical();
     drawMap();
-    const block = 8;
+    const compact = viewport.clientWidth < 700;
+    const block = compact ? 4 : 8;
     const left = Math.max(0, (Math.floor(viewport.scrollLeft / width / block) - 1) * block);
     const right = Math.min(
       maxBars,
       left + (Math.ceil(viewport.clientWidth / width / block) + 3) * block,
     );
-    const top = 0,
-      bottom = count;
-    setPosition(cells, left * width, 0);
-    head.hidden = state.playhead == null;
-    if (!head.hidden) head.style.left = state.playhead * width + 'px';
+    const top = compact ? Math.max(0, (Math.floor(viewport.scrollTop / height / 4) - 1) * 4) : 0;
+    const bottom = compact
+      ? Math.min(count, top + (Math.ceil(viewport.clientHeight / height / 4) + 3) * 4)
+      : count;
+    setPosition(cells, left * width, top * height);
+    updateHead(state.playhead);
     const take = state.take;
     takeRegion.hidden = !take;
     if (take)
@@ -633,11 +635,13 @@ export function songGrid(host, actions, image) {
     if (first === last && !e.shiftKey) actions.seekBar(last);
     else actions.setCycle(Math.min(first, last), Math.max(first, last) + 1);
   };
+  function updateHead(pos) {
+    if (head.hidden !== (pos == null)) head.hidden = pos == null;
+    if (pos != null && width) head.style.transform = 'translateX(' + pos * width + 'px)';
+  }
   return {
     updateLevels: () => headers.levels(song),
-    updateHead(pos) {
-      if (pos != null && width) head.style.left = pos * width + 'px';
-    },
+    updateHead,
     update(next, s) {
       const follow =
         song?.id !== next.id || lastBar !== s.bar || lastLane !== s.lane || lastWorld !== s.world;
