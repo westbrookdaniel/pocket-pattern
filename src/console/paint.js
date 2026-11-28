@@ -8,7 +8,7 @@ export function box(g, x, y, w, h, color) {
   g.fillRect(x, y, w, h);
 }
 export function text(g, value, x, y, size = 12, ink = '#f4f4f5', max = 450) {
-  g.font = '600 ' + size + 'px Trebuchet MS, Arial, sans-serif';
+  g.font = '600 ' + size + 'px "Console Pixel", sans-serif';
   g.letterSpacing = '.22px';
   g.textBaseline = 'top';
   g.fillStyle = '#11191e';
@@ -193,14 +193,6 @@ export function displayNumber(g, value, x, y, w, h) {
         }
     });
   });
-}
-export function projectLevels(song, samples) {
-  return [
-    Math.min(1, samples / 16),
-    Math.min(1, (song.riffs.length + song.lanes.length) / 64),
-    Math.min(1, song.visuals.length / 32),
-    Math.min(1, JSON.stringify({ bars: song.bars, lanes: song.lanes.length }).length / 256),
-  ];
 }
 export function tileGlyph(g, x, y, w, h, kind, variant) {
   const k = Math.min(1, (w - 2) / 17, (h - 3) / 20);

@@ -60,9 +60,15 @@ function files(host, ui) {
 function jam(host, ui) {
   const keys = ['1234', 'qwer', 'asdf', 'zxcv'];
   const banks = element('div', 'work-banks');
-  host.append(banks);
+  const clock = element('div', 'jam-clock');
+  clock.ariaLabel = 'Jam beat clock';
+  clock.append(element('strong', '', ui.song.bpm + ' BPM'), element('span', '', 'Beat sync'));
+  for (let i = 0; i < 4; i++) clock.append(element('i'));
+  host.append(clock, banks);
   keys.forEach((set, bank) => {
     const section = group(banks, 'Player ' + (bank + 1), 'work-player bank-' + bank);
+    const soundReadout = element('span', 'jam-sound');
+    section.querySelector('h3').append(soundReadout);
     const pads = row(section);
     [...set].forEach((key, i) => {
       const sound =
@@ -75,7 +81,53 @@ function jam(host, ui) {
         'Player ' + (bank + 1) + ' pad ' + key,
       );
       b.prepend(element('i', 'jam-face', ['△', '×', '○', '□'][i]));
-      b.append(element('span', '', sound?.name ?? 'Empty'));
+      b.dataset.sound =
+        ui.song.riffs.find((r) => r.id === ui.song.jamMelody?.[bank])?.name ??
+        sound?.name ??
+        'Empty';
+      b.ariaDescription = b.dataset.sound;
+      const showSound = () => {
+        soundReadout.textContent = b.dataset.sound;
+      };
+      b.addEventListener('pointerenter', showSound);
+      b.addEventListener('focus', showSound);
+      // Each player owns a quarter circle. The clipped button is also the hit target.
+      const point = (angle, radius) => {
+        const x = radius * Math.cos(angle),
+          y = radius * Math.sin(angle);
+        return [bank % 2 ? x : 100 - x, bank < 2 ? 100 - y : y];
+      };
+      const arc = (j, radius) => point((Math.PI * (i + (j + 0.05) / 10.1)) / 8, radius);
+      const polygon = [
+        ...Array.from({ length: 11 }, (_, j) => arc(j, 99)),
+        ...Array.from({ length: 11 }, (_, j) => arc(10 - j, 42)),
+      ];
+      const xs = polygon.map((p) => p[0]),
+        ys = polygon.map((p) => p[1]);
+      const left = Math.min(...xs),
+        top = Math.min(...ys),
+        width = Math.max(...xs) - left,
+        height = Math.max(...ys) - top;
+      Object.assign(b.style, {
+        left: left + '%',
+        top: top + '%',
+        width: width + '%',
+        height: height + '%',
+      });
+      b.style.setProperty(
+        '--sector',
+        'polygon(' +
+          polygon
+            .map(([x, y]) => ((x - left) * 100) / width + '% ' + ((y - top) * 100) / height + '%')
+            .join(',') +
+          ')',
+      );
+      const [x, y] = point((Math.PI * (i + 0.5)) / 8, 73);
+      b.style.setProperty('--face-x', ((x - left) * 100) / width + '%');
+      b.style.setProperty('--face-y', ((y - top) * 100) / height + '%');
+      const caption = element('span', 'jam-pad-caption');
+      caption.append(...b.childNodes);
+      b.append(caption);
       b.dataset.bank = bank;
       b.dataset.pad = i;
     });
@@ -143,7 +195,7 @@ function samples(host, ui) {
   wave.append(canvas);
   const g = canvas.getContext('2d'),
     pos = (n) => ((n - first) * 900) / Math.max(1, last - first);
-  g.fillStyle = '#17327c';
+  g.fillStyle = '#072987';
   g.fillRect(pos(a.start), 0, pos(a.end) - pos(a.start), 160);
   g.fillStyle = '#47ded4';
   for (let x = 0; x < 900; x++) {
@@ -262,6 +314,16 @@ function video(host, ui) {
         'Cue ' + (lane + 1) + ', bar ' + (bar + 1),
         lane === s.videoLane && bar === s.bar,
       );
+      const a = s.keyboardAnchor;
+      if (
+        a &&
+        lane >= Math.min(a.lane, s.videoLane) &&
+        lane <= Math.max(a.lane, s.videoLane) &&
+        bar >= Math.min(a.bar, s.bar) &&
+        bar <= Math.max(a.bar, s.bar)
+      )
+        b.setAttribute('data-range', '');
+      b.dataset.layer = lane;
       b.disabled = bar >= maxBars;
       if (cue) b.className = 'has-cue';
     }
@@ -294,6 +356,10 @@ export function workDeck(host, ui) {
       s.riffId,
       s.inst,
       s.tool,
+      s.noteAnchor?.pitch,
+      s.noteAnchor?.at,
+      s.keyboardAnchor?.bar,
+      s.keyboardAnchor?.lane,
       s.marker,
       snap?.current.id,
       snap?.current.start,
@@ -314,6 +380,10 @@ export function workDeck(host, ui) {
       const active = host.contains(document.activeElement)
         ? document.activeElement.ariaLabel
         : null;
+      const scrollLeft =
+        previousKey?.split('|')[0] === page
+          ? host.querySelector('.work-grid-scroll')?.scrollLeft
+          : 0;
       host.replaceChildren();
       ({
         Riff: pianoDeck,
@@ -325,6 +395,8 @@ export function workDeck(host, ui) {
         Samples: samples,
         Options: devices,
       })[page]?.(host, ui);
+      if (scrollLeft && host.querySelector('.work-grid-scroll'))
+        host.querySelector('.work-grid-scroll').scrollLeft = scrollLeft;
       previousSong = ui.song;
       previousKey = key;
       previousSample = snap?.current;
@@ -335,8 +407,16 @@ export function workDeck(host, ui) {
     }
     if (page === 'Jam')
       host
-        .querySelectorAll('[data-pad]')
-        .forEach((b) => (b.ariaPressed = String(ui.jam.down(+b.dataset.bank, +b.dataset.pad))));
+        .querySelectorAll('.jam-clock i')
+        .forEach((el, i) => el.classList.toggle('lit', ui.jam.beat() === i));
+    if (page === 'Jam')
+      host.querySelectorAll('[data-pad]').forEach((b) => {
+        const state = ui.jam.padState(+b.dataset.bank, +b.dataset.pad);
+        b.ariaPressed = String(state === 'queued' || state === 'playing');
+        if (b.dataset.state !== state && state === 'playing')
+          b.closest('.work-player').querySelector('.jam-sound').textContent = b.dataset.sound;
+        b.dataset.state = state;
+      });
     if (page === 'CD') {
       const cd = ui.cd,
         t = cd.player.currentTime,

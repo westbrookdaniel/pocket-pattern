@@ -167,32 +167,6 @@
   border-color: #101820 #647678 #586a70 #10181c;
   background: repeating-linear-gradient(0deg, #172a36 0 2px, #172833 2px 3px);
 }
-.song-levels {
-  display: flex;
-  flex: none;
-  gap: 2px;
-  padding: 3px;
-  background: #101a21;
-  border: 1px inset #46565a;
-}
-.song-levels i {
-  width: clamp(3px, 0.6vw, 9px);
-  background:
-    linear-gradient(to top, var(--ink) var(--fill), transparent var(--fill)),
-    linear-gradient(#455967, #172530);
-}
-.song-levels i:nth-child(1) {
-  --ink: #345dc3;
-}
-.song-levels i:nth-child(2) {
-  --ink: #1893aa;
-}
-.song-levels i:nth-child(3) {
-  --ink: #b83f43;
-}
-.song-levels i:nth-child(4) {
-  --ink: #a53a75;
-}
 .song-lcd strong {
   overflow: hidden;
   white-space: nowrap;

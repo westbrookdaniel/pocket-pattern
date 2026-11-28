@@ -1,7 +1,9 @@
+import { cursorHelp } from './tooltips.js';
 import { consoleScrollbar } from './scrollbar.js';
 import { lettering } from './lettering.js';
 // Native popup layer shared by every editor.
 export function surface() {
+  cursorHelp();
   const host = document.createElement('section');
   host.id = 'ps-console';
   host.setAttribute('aria-label', 'Music console');
@@ -20,6 +22,20 @@ export function surface() {
     point = null;
   function positionPopup() {
     if (popup.hidden) return;
+    if (popup.parentElement.matches('dialog')) {
+      const rect = popup.parentElement.getBoundingClientRect();
+      popup.style.left =
+        Math.max(
+          4,
+          Math.min((point?.x ?? rect.left) - rect.left, rect.width - popup.offsetWidth - 5),
+        ) + 'px';
+      popup.style.top =
+        Math.max(
+          4,
+          Math.min((point?.y ?? rect.top) - rect.top, rect.height - popup.offsetHeight - 5),
+        ) + 'px';
+      return;
+    }
     const rect = frame.getBoundingClientRect();
     if (point) {
       const parent = popup.parentElement.getBoundingClientRect();
@@ -78,7 +94,12 @@ export function surface() {
             return;
           }
         }
-        if (!menu || popup.contains(e.target) || e.target.closest('dialog[open]')) return;
+        if (
+          !menu ||
+          popup.contains(e.target) ||
+          (e.target.closest('dialog[open]') && !popup.parentElement.matches('dialog'))
+        )
+          return;
         e.preventDefault();
         e.stopImmediatePropagation();
         if (name === 'click' || name === 'contextmenu')
@@ -112,6 +133,8 @@ export function surface() {
       songRoot.inert = true;
       songRoot.setAttribute('aria-hidden', 'true');
     }
+    const dialog = opener?.closest('dialog[open]');
+    if (dialog) dialog.append(popup);
     popup.hidden = false;
     positionPopup();
   }
@@ -134,6 +157,7 @@ export function surface() {
     popup.hidden = true;
 
     popup.replaceChildren();
+    if (popup.parentElement !== frame) frame.append(popup);
     if (songRoot) {
       songRoot.inert = false;
       songRoot.removeAttribute('aria-hidden');
@@ -159,10 +183,11 @@ export function surface() {
         action();
       };
       b.onfocus = () => {
-        if (menu) menu.index = i;
+        if (menu) menu.index = menu.rows.indexOf(b);
       };
       return b;
     });
+    let resizeList;
     if (songRoot && dragRiff)
       rows.forEach((b, i) => {
         const id = dragRiff(i);
@@ -172,20 +197,31 @@ export function surface() {
           e.dataTransfer.setData('application/x-pocket-riff', id);
           songRoot.inert = false;
           requestAnimationFrame(() => {
-            if (menu?.rows === rows) popup.style.pointerEvents = 'none';
+            if (menu?.list === list) popup.style.pointerEvents = 'none';
           });
         };
         b.ondragend = () => {
-          if (menu?.rows === rows) close();
+          if (menu?.list === list) close();
         };
       });
-    list.append(...rows);
+    const search = document.createElement('input');
+    search.type = 'text';
+    search.autocomplete = 'off';
+    search.spellcheck = false;
+    search.className = 'command-search';
+    search.placeholder = 'Type to search…';
+    search.ariaLabel = 'Search ' + title;
+    const empty = document.createElement('p');
+    empty.className = 'search-empty';
+    empty.textContent = 'No matching commands';
+    empty.hidden = true;
+    list.append(...rows, empty);
     if (songRoot) {
       const body = document.createElement('div');
       body.className = 'console-menu-body';
       list.id = 'console-menu-list';
       body.append(list);
-      popup.append(h, body);
+      popup.append(h, search, body);
       const sync = consoleScrollbar(
         body,
         list,
@@ -199,12 +235,81 @@ export function surface() {
         sync();
       };
       list.addEventListener('scroll', sync, { passive: true });
+      resizeList = layout;
       menuObserver = new ResizeObserver(layout);
       menuObserver.observe(list);
       layout();
-    } else popup.append(h, list);
+    } else popup.append(h, search, list);
     dismissButton();
-    menu = { rows, index, side, audition, back };
+    menu = {
+      rows,
+      list,
+      index,
+      side,
+      back,
+      search,
+      audition:
+        audition &&
+        ((i) => {
+          if (menu.rows[i]) audition(rows.indexOf(menu.rows[i]));
+        }),
+    };
+    const fold = (v) => v.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+    search.oninput = () => {
+      const query = fold(search.value).trim();
+      const words = query.split(/\s+/);
+      const matches = rows.map((b) => {
+        const label = fold(b.ariaLabel);
+        if (label.startsWith(query)) return [b, 0];
+        if (words.every((word) => label.includes(word))) return [b, 1];
+        let at = 0;
+        for (const ch of query.replace(/\s/g, '')) {
+          at = label.indexOf(ch, at);
+          if (at < 0) return [b, Infinity];
+          at++;
+        }
+        return [b, 2];
+      });
+      menu.rows = matches
+        .filter(([, rank]) => rank < Infinity)
+        .sort((a, b) => a[1] - b[1])
+        .map(([b]) => b);
+      list.replaceChildren(...menu.rows, empty);
+      empty.hidden = menu.rows.length > 0;
+      menu.index = 0;
+      highlight();
+      list.scrollTop = 0;
+      resizeList?.();
+      list.dispatchEvent(new Event('scroll'));
+    };
+    function highlight() {
+      for (const b of rows)
+        b.classList.toggle(
+          'search-match',
+          search === document.activeElement && b === menu.rows[menu.index],
+        );
+    }
+    search.onfocus = highlight;
+    search.onblur = () => rows.forEach((b) => b.classList.remove('search-match'));
+    menu.searchKey = (e) => {
+      if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return false;
+      if (e.target === search) {
+        if (e.key === 'Escape') return false;
+        if (['ArrowDown', 'ArrowUp'].includes(e.key) && menu.rows.length) {
+          menu.index =
+            (menu.index + (e.key === 'ArrowDown' ? 1 : menu.rows.length - 1)) % menu.rows.length;
+          highlight();
+          menu.rows[menu.index].scrollIntoView({ block: 'nearest' });
+        } else if (e.key === 'Enter') menu.rows[menu.index]?.click();
+        else return true;
+      } else if (e.key.length === 1 && e.key !== ' ') {
+        search.focus();
+        search.value += e.key;
+        search.oninput();
+      } else return false;
+      e.preventDefault();
+      return true;
+    };
     positionPopup();
     focus(index);
   }
@@ -293,6 +398,53 @@ export function surface() {
     inputs[0]?.focus();
     inputs[0]?.select();
   }
+  function selectMenu(el) {
+    const choices = Array.from(el.options).filter((o) => !o.disabled && !o.parentElement.disabled);
+    if (!choices.length) return;
+    el.focus({ preventScroll: true });
+    const box = el.getBoundingClientRect();
+    pendingPoint = { x: box.left, y: box.bottom };
+    const name =
+      el.ariaLabel || el.labels?.[0]?.childNodes[0]?.textContent?.trim() || 'Choose value';
+    open(
+      name,
+      choices.map((o) => [
+        o.label,
+        () => {
+          if (el.selectedOptions[0] === o) return;
+          el.selectedIndex = o.index;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        },
+      ]),
+      { index: Math.max(0, choices.indexOf(el.selectedOptions[0])) },
+    );
+  }
+  function isSelect(el) {
+    return el instanceof HTMLSelectElement && !el.multiple && el.size <= 1 && !el.disabled;
+  }
+  document.addEventListener('pointerdown', (e) => {
+    if (menu || e.button !== 0 || !isSelect(e.target)) return;
+    e.preventDefault();
+  });
+  document.addEventListener('click', (e) => {
+    if (!menu && isSelect(e.target)) {
+      e.preventDefault();
+      selectMenu(e.target);
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (
+      menu ||
+      e.ctrlKey ||
+      e.metaKey ||
+      !isSelect(e.target) ||
+      !['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(e.key)
+    )
+      return;
+    e.preventDefault();
+    selectMenu(e.target);
+  });
   return {
     host,
     frame,

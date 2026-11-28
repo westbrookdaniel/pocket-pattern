@@ -12,14 +12,16 @@ On a fresh library, **Start / Space** plays Ion Drive, a 32-bar demo with multi-
 | Cross | X or Enter on the grid | Pick up the riff under the cursor or place the loaded riff |
 | Circle | C, right-click, or Menu | Open the current screen’s commands |
 | Triangle | Escape or Back | Leave the menu or editor |
-| Square | Delete | Remove a riff or note |
+| Square | Delete or Backspace | Clear the highlighted regions or notes. Shift + arrows extends the selection |
 | Start | Space or Play | Play from the cursor. Space in the library auditions the highlighted riff |
 | L1 / R1 / R2 | L / R / P | Open the library, riff editor, or palette |
 | Select | A | Mark the first and last corners of an area to cut or copy |
 
-In the library, left/right changes instrument group, up/down highlights a riff, Start auditions and Cross loads it. World view uses smaller cells and adds a song overview. In the piano roll, choose the channel and instrument above the notes. The envelope controls open volume, pan and pitch graphs. Click the graph to add or adjust a point, or choose a preset. The same envelopes drive live playback and WAV export.
+Press Cmd/Ctrl-K to find a command, or type into an open menu to filter its entries. Use Up/Down and Enter to choose a result. Hover over a control for a moment to see its help beside the pointer.
 
-Jam supports four standard-mapping browser controllers. Face buttons play riffs, Start with a face button latches, shoulder buttons trigger additional riffs, and left/right temporarily substitutes a break. Assign opens the button assignments and melody mode for each player. Pointer and keyboard pads toggle. Select opens the Jam menu to record and keep the performance.
+In the library, left/right changes instrument group, up/down highlights a riff, Start auditions and Cross loads it. World view uses smaller cells and adds a song overview. In the piano roll, choose the channel and instrument below the notes. The envelope controls open volume, pan and pitch graphs. Click the graph to add or adjust a point, or choose a preset. The same envelopes drive live playback and WAV export.
+
+Jam supports four standard-mapping browser controllers. Face buttons play riffs, Start with a face button latches, shoulder buttons trigger additional riffs, and left/right temporarily substitutes a break. Assign opens the button assignments and melody mode for each player. Pointer and keyboard pads toggle on quarter-note boundaries. The four beat lamps follow the shared audio clock. Pads follow the playing arrangement or establish their own beat at the song tempo. Select opens the Jam menu to record and keep the performance.
 
 Use **Editors** to open Voice, Mixer, Samples, Riff or Video. Options also includes recording, mixing and parameter editors. The transport provides Return to start, Play/Stop, Record and Cycle. Record on Song opens the vocal recorder. On the piano roll it records a live performance, and on Jam it captures pad triggers.
 

@@ -32,7 +32,7 @@ export async function checkAudit(page) {
   await click('Jam menu');
   await click('Record jam');
   await click('Player 1 pad 1');
-  await page.waitForTimeout(220);
+  await page.waitForTimeout(750);
   await click('Player 2 assignments');
   await click('Button 1');
   await click('Sub circuit');
@@ -222,7 +222,7 @@ export async function checkAudit(page) {
   await click('Jam menu');
   await click('Record jam');
   await click('Player 1 pad 1');
-  await page.waitForTimeout(220);
+  await page.waitForTimeout(750);
   await click('Jam menu');
   await click('Keep performance');
   await click('Jam menu');
@@ -250,7 +250,7 @@ export async function checkAudit(page) {
 
   await click('Screen menu');
   await click('Master channels');
-  await page.keyboard.press('x');
+  await page.keyboard.press('Enter');
   await page.getByLabel('Start %').fill('100');
   await page.getByLabel('End %').fill('10');
   await click('Accept');

@@ -14,26 +14,49 @@ export async function buildApp() {
     legalComments: 'inline',
     loader: { '.wav': 'dataurl' },
   });
-  const [html, css, license, studio, samples, consoleStyle, songStyle, deckStyle] =
-    await Promise.all(
-      [
-        'src/index.html',
-        'src/ui/style.css',
-        'node_modules/@ui-sdk/web/LICENSE',
-        'src/studio/style.css',
-        'src/samples/style.css',
-        'src/console/style.css',
-        'src/console/song.css',
-        'src/console/decks.css',
-      ].map((f) => readFile(root + f, 'utf8')),
-    );
+  const [
+    html,
+    css,
+    license,
+    studio,
+    samples,
+    consoleStyle,
+    songStyle,
+    deckStyle,
+    displayStyle,
+    fontLicense,
+  ] = await Promise.all(
+    [
+      'src/index.html',
+      'src/ui/style.css',
+      'node_modules/@ui-sdk/web/LICENSE',
+      'src/studio/style.css',
+      'src/samples/style.css',
+      'src/console/style.css',
+      'src/console/song.css',
+      'src/console/decks.css',
+      'src/console/display.css',
+      'src/console/fonts/OFL.txt',
+    ].map((f) => readFile(root + f, 'utf8')),
+  );
+  const font = (await readFile(root + 'src/console/fonts/pixelify.ttf')).toString('base64');
   const attribution =
+    fontLicense +
+    '\n' +
     'Vercel UI SDK · Apache 2.0\n' +
     license +
     '\nAVP by Alejandro Delgado, CC BY 4.0. https://doi.org/10.5281/zenodo.3250230 · https://creativecommons.org/licenses/by/4.0/ · Vocal samples trimmed, normalized and sequenced. Model fitted on derived features.';
   const page = html
     .replace('/* STYLES */', () =>
-      [css, studio, samples, consoleStyle, songStyle, deckStyle].join('\n'),
+      [
+        css,
+        studio,
+        samples,
+        consoleStyle,
+        songStyle,
+        deckStyle,
+        displayStyle.replace('PIXEL_FONT_DATA', font),
+      ].join('\n'),
     )
     .replace(
       '/* BUNDLE */',

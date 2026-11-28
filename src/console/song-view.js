@@ -1,4 +1,4 @@
-import { background, digits, modes, projectLevels, symbol, tileGlyph } from './paint.js';
+import { background, digits, modes, symbol, tileGlyph } from './paint.js';
 import { lettering } from './lettering.js';
 import { songGrid } from './song-grid.js';
 
@@ -27,7 +27,6 @@ export function songView(frame, actions) {
       <div class="song-transport song-shell">
         <button class="song-tempo" type="button" aria-label="Set tempo"><span class="song-leds" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span><b></b> BPM</span></button>
         <div class="song-lcd"><strong></strong><span><b aria-label="Bar"></b> <time></time></span></div>
-        <div class="song-levels" role="img" aria-label="Project usage for samples, riffs, video and arrangement" title="Project usage · samples / riffs / video / arrangement"><i></i><i></i><i></i><i></i></div>
         <button class="transport-key" data-cmd="home" aria-label="Return to start" title="Return to start">|◀</button><button class="song-play" type="button" aria-label="Start or stop playback"></button><button class="transport-key record-key" data-cmd="record" aria-label="Record" title="Record">●</button><button class="transport-key" data-cmd="cycle" aria-label="Cycle playback" title="Cycle playback">↻</button>
       </div>
     </header>
@@ -73,8 +72,7 @@ export function songView(frame, actions) {
     bar = root.querySelector('.song-lcd b'),
     time = root.querySelector('time'),
     bpm = tempo.querySelector('b'),
-    leds = [...tempo.querySelectorAll('i')],
-    levels = [...root.querySelectorAll('.song-levels i')];
+    leds = [...tempo.querySelectorAll('i')];
   tempo.onclick = actions.tempo;
   play.onclick = actions.play;
   root.querySelector('[data-action=library]').onclick = actions.library;
@@ -139,9 +137,6 @@ export function songView(frame, actions) {
           icon.src = art[Number(active)];
         }
       });
-      projectLevels(song, samples).forEach((value, i) =>
-        levels[i].style.setProperty('--fill', Math.max(6, value * 100) + '%'),
-      );
       label(name, song.name);
       lettering(bar, digits(Math.floor(pos ?? s.bar) + 1), true);
       label(

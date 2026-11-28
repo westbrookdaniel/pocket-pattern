@@ -20,11 +20,12 @@ function activeCue(s, layer, bar) {
 export function visuals(host, s, bar, seek, change, state) {
   const layer = state.layer ?? 0,
     header = node('div', 'panel-title'),
-    full = button('Full screen', () => preview.requestFullscreen?.().catch(() => {}));
+    full = button('Full screen', () => monitor.requestFullscreen?.().catch(() => {}));
   header.append(node('h2', '', 'Video timeline'), full);
   const sequence = node('div', 'chase-timeline'),
     scroll = node('div', 'chase-scroll'),
-    preview = node('canvas', 'chase-preview');
+    preview = node('canvas', 'chase-preview'),
+    monitor = node('div', 'chase-monitor');
   preview.width = 720;
   preview.height = 360;
   sequence.style.setProperty('--bars', s.bars);
@@ -47,6 +48,7 @@ export function visuals(host, s, bar, seek, change, state) {
         '--lane-hue',
         ['#521b27', '#591d27', '#442039', '#47253c', '#54275c', '#3c2b67'][i],
       );
+      cell.dataset.layer = i;
       cell.ariaLabel = label + ' bar ' + (b + 1);
       cell.ariaPressed = String(i === layer && b === bar);
       if (point) cell.style.setProperty('--clip', colors[point.color]);
@@ -132,7 +134,8 @@ export function visuals(host, s, bar, seek, change, state) {
   mirror.width = preview.width;
   mirror.height = preview.height;
   const lower = node('div', 'chase-lower');
-  lower.append(form, preview);
+  monitor.append(preview);
+  lower.append(form, monitor);
   host.replaceChildren(header, scroll, lower);
   return (position) => {
     const ctx = preview.getContext('2d'),
@@ -167,7 +170,7 @@ export function visuals(host, s, bar, seek, change, state) {
         ctx.strokeStyle = ink;
         ctx.lineWidth = 1.5;
         if (c.shape === 'Text') {
-          ctx.font = 'bold 38px monospace';
+          ctx.font = '700 38px "Console Pixel", sans-serif';
           ctx.textAlign = 'center';
           ctx.fillStyle = ink;
           ctx.fillText(c.caption || 'Music', 0, 12 + Math.sin(t * 2) * 16);

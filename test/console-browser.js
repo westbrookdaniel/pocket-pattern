@@ -116,6 +116,7 @@ export async function checkConsole(page) {
   const recorded = performance.lanes.find((l) => l.name === 'Jam 1');
   const melody = performance.riffs.find((r) => r.id === recorded.clips[0].riff);
   assert.ok(melody.notes.every((n) => n.pitch === 47));
+  assert.equal(melody.notes[0].step % 4, 0);
   await click('Load and save');
   await click('Select song slot 1');
   await click('Load song slot');

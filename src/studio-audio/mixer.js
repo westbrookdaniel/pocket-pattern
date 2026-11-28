@@ -206,7 +206,7 @@ function scheduleLane(param, points, from, until, map, toTime) {
       param.linearRampToValueAtTime(curveValue(points, bar), toTime(bar));
 }
 
-export function createMixer(ctx, score, metering = false) {
+export function createMixer(ctx, score, metering = false, output = ctx.destination) {
   const master = ctx.createGain();
   master.gain.value = 0.85;
   const compressor = ctx.createDynamicsCompressor();
@@ -215,7 +215,7 @@ export function createMixer(ctx, score, metering = false) {
   compressor.ratio.value = 10;
   compressor.attack.value = 0.004;
   compressor.release.value = 0.16;
-  master.connect(compressor).connect(ctx.destination);
+  master.connect(compressor).connect(output);
 
   const meters = metering ? [ctx.createAnalyser(), ctx.createAnalyser()] : [];
   const splitter = metering ? ctx.createChannelSplitter(2) : null;

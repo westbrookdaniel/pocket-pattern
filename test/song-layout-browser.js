@@ -94,6 +94,8 @@ export async function checkSongLayout(page, button) {
   assert.ok(await button('Video track').evaluate((el) => el.matches(':focus-visible')));
   await button('Screen menu').click();
   await page.keyboard.press('Shift+Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.ariaLabel), 'Search Song track');
+  await page.keyboard.press('Shift+Tab');
   assert.equal(await page.evaluate(() => document.activeElement.ariaLabel), 'Close menu');
   await page.keyboard.press('Enter');
   assert.ok(await button('Screen menu').evaluate((el) => el === document.activeElement));

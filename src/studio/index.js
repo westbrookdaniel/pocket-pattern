@@ -178,6 +178,7 @@ export function startStudio(voice) {
       const p = await playSong(context, music, {
         loadSample,
         metering: true,
+        startAt: page === 'Jam' ? () => jamPage.nextBeatTime(context) : undefined,
         startBar: selection.bar,
         loop: sequence ? false : loop,
         onEnd: () => {
@@ -285,7 +286,7 @@ export function startStudio(voice) {
       samplePanel?.stop();
       sourceDeck.cancel();
     }
-    if (next === 'Voice' || next === 'Jam') stop();
+    if (next === 'Voice') stop();
     if (page === 'Voice' && next !== 'Voice') voice.stop();
     page = next;
     alert('');
@@ -313,6 +314,7 @@ export function startStudio(voice) {
   }
   let keepingJam = false;
   const jamPage = jam($('jam-view'), {
+    transport: () => player?.beats,
     song: () => state.song,
     score,
     context: audio,
@@ -370,7 +372,7 @@ export function startStudio(voice) {
     $('song-bpm').value = s.bpm;
     $('project-undo').disabled = !state.past.length;
     $('project-redo').disabled = !state.future.length;
-    $('song-play').disabled = page === 'Jam' || (page === 'Voice' && voice.busy());
+    $('song-play').disabled = page === 'Voice' && voice.busy();
     if (page === 'Riff') {
       riffEditor($('riff-view'), s, view, {
         change,

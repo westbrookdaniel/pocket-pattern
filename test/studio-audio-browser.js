@@ -51,7 +51,11 @@ export async function checkMasterMixer(page) {
 
 export async function checkStudioAudio(page) {
   const { outputFiles } = await build({
-    entryPoints: [fileURLToPath(new URL('../src/studio-audio/index.js', import.meta.url))],
+    stdin: {
+      contents:
+        "export * from './studio-audio/index.js'; export {playJam} from './studio-audio/jam-player.js'; export {jamClock} from './studio/jam-clock.js';",
+      resolveDir: fileURLToPath(new URL('../src/', import.meta.url)),
+    },
     bundle: true,
     write: false,
     format: 'iife',
@@ -189,9 +193,44 @@ export async function checkStudioAudio(page) {
       for (const sample of pcm) liveTail = Math.max(liveTail, Math.abs(sample));
     }
     player.stop();
+    // Two independently prepared pads must schedule their first source on the same audio sample.
+    const jamStarts = [];
+    const makeSource = ctx.createBufferSource.bind(ctx);
+    ctx.createBufferSource = () => {
+      const source = makeSource(),
+        start = source.start.bind(source);
+      source.start = (at, ...args) => {
+        jamStarts.push(at);
+        return start(at, ...args);
+      };
+      return source;
+    };
+    const base = ctx.currentTime + 0.2;
+    const grid = {
+      beatAt: (t) => (t - base) * 2,
+      timeAt: (b) => base + b / 2,
+      next: () => Math.ceil((ctx.currentTime - base + 0.008) * 2),
+    };
+    const options = {
+      grid,
+      loop: true,
+      cancelled: () => false,
+      loadSample: async () => ctx.createBuffer(1, 4096, ctx.sampleRate),
+    };
+    const jamScore = score([key({ instrument: 'Sample', sampleId: 'kick', length: 1 })], {
+      bpm: 120,
+    });
+    const a = await pocketTestAudio.playJam(ctx, jamScore, options);
+    await new Promise((r) => setTimeout(r, 30));
+    const b = await pocketTestAudio.playJam(ctx, jamScore, options);
+    await new Promise((r) => setTimeout(r, 240));
+    a.stop();
+    b.stop();
     await ctx.close();
 
     return {
+      jamStarts,
+      base,
       roomLate: await rms(room, 0.72, 0.92),
       hallLate: await rms(hall, 0.72, 0.92),
       hallEarly: await rms(hall, 0.15, 0.25),
@@ -248,5 +287,7 @@ export async function checkStudioAudio(page) {
     result.lateSampleLeft > 0.05 && result.lateSampleLeft > result.lateSampleRight * 2,
     report,
   );
+  assert.equal(result.jamStarts.length, 2);
+  for (const onset of result.jamStarts) assert.ok(Math.abs(onset - result.base) < 1 / 44100);
   assert.ok(result.lateTail > 0.01 && result.sampleLoads === 1, report);
 }

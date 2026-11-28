@@ -1,11 +1,12 @@
 import { control, element, group, row } from './deck-controls.js';
 import { curves } from '../audio/expression.js';
+import { parameterIcon, envelopeTrace } from './instrument-display.js';
 const pitches = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 export function pianoDeck(host, ui) {
   const s = ui.s,
     riff = ui.riff();
   if (!riff) return control(row(host), 'Create riff', ui.createRiff);
-  const part = group(host, riff.name),
+  const part = group(host, riff.name, 'piano-module'),
     channels = row(part);
   for (let i = 0; i < (riff.channels ?? 1); i++)
     control(
@@ -21,15 +22,17 @@ export function pianoDeck(host, ui) {
   const nav = row(part);
   for (let i = 0; i < riff.bars; i++)
     control(nav, 'Bar ' + (i + 1), () => ui.riffPage(i), 'Riff bar ' + (i + 1), i === s.riffBar);
-  const oct = element('select');
-  oct.ariaLabel = 'Octave';
-  for (let i = 0; i <= 10; i++) oct.add(new Option('Octave ' + i, i));
-  oct.value = s.oct;
-  oct.onchange = () => ui.octave(+oct.value);
-  nav.append(oct);
+  const shell = element('div', 'keyboard-shell');
+  const octaves = element('div', 'octave-rail');
+  octaves.ariaLabel = 'Octave bank';
+  for (let i = 10; i >= 0; i--) {
+    const key = control(octaves, String(i), () => ui.octave(i), 'Show octave ' + i, i === s.oct);
+    key.style.setProperty('--oct-hue', String(95 + i * 15));
+  }
   const scroll = element('div', 'work-grid-scroll'),
     grid = element('div', 'work-roll');
-  part.append(scroll);
+  shell.append(octaves, scroll);
+  part.append(shell, nav, channels);
   scroll.append(grid);
   grid.append(element('b', '', 'Pitch'));
   for (let i = 0; i < 16; i++) grid.append(element('b', '', i % 4 === 0 ? String(i / 4 + 1) : '·'));
@@ -58,17 +61,30 @@ export function pianoDeck(host, ui) {
       const n = riff.notes[index];
       const b = control(
         grid,
-        n?.step === at ? '▸' : '',
+        n?.step === at ? String((n.channel ?? 0) + 1).padStart(2, '0') : '',
         (e) => {
           if (suppress && e.detail) {
             suppress = false;
             return;
           }
+          if (e.shiftKey) return ui.selectNotes(s.pitch, s.step, pitch, i, true);
           ui.editNote(pitch, i, index, 0, 0, false, false);
         },
         'Note ' + pitch + ' step ' + (at + 1),
         s.pitch === pitch && s.step === i,
       );
+      if (s.noteAnchor) {
+        const { pitch: anchor, at: first } = s.noteAnchor,
+          last = s.riffBar * 16 + s.step;
+        b.toggleAttribute(
+          'data-range',
+          pitch >= Math.min(anchor, s.pitch) &&
+            pitch <= Math.max(anchor, s.pitch) &&
+            at >= Math.min(first, last) &&
+            at <= Math.max(first, last),
+        );
+      }
+      b.tabIndex = s.pitch === pitch && s.step === i ? 0 : -1;
       b.dataset.step = i;
       b.dataset.pitch = pitch;
       b.dataset.index = index;
@@ -108,6 +124,8 @@ export function pianoDeck(host, ui) {
     if (!g || Math.hypot(e.clientX - g.x, e.clientY - g.y) < 4) return;
     suppress = true;
     const dest = cell(e.clientX, e.clientY);
+    if (dest && g.index < 0 && s.tool === 'Pointer')
+      return ui.selectNotes(g.pitch, g.step, +dest.dataset.pitch, +dest.dataset.step, false);
     if (dest)
       ui.editNote(
         g.pitch,
@@ -119,7 +137,7 @@ export function pianoDeck(host, ui) {
         g.copy,
       );
   };
-  const params = row(group(host, 'Note controls'));
+  const params = row(group(host, 'Note controls', 'parameter-rack'));
   for (const name of [
     'Velocity',
     'Length',
@@ -131,8 +149,8 @@ export function pianoDeck(host, ui) {
     'Vibrato rate',
     'Sample start',
   ])
-    control(params, name, () => ui.param(name), 'Change ' + name);
-  const envelopes = row(group(host, 'Envelopes'));
+    control(params, name, () => ui.param(name), 'Change ' + name).prepend(parameterIcon(name));
+  const envelopes = row(group(host, 'Envelopes', 'envelope-rack'));
   for (const [key, f] of Object.entries(curves))
-    control(envelopes, f.title, () => ui.envelope(key));
+    control(envelopes, f.title, () => ui.envelope(key)).append(envelopeTrace(key, f, ui.note()));
 }

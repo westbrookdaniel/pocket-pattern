@@ -14,6 +14,33 @@ export async function checkEditing(page) {
   await at(1, 1).click();
   const before = await data(),
     original = before.lanes[0].clips[0];
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Shift+ArrowRight');
+  await page.keyboard.press('Backspace');
+  assert.ok(!(await data()).lanes[0].clips.some((c) => c.id === original.id));
+  assert.ok((await data()).lanes[0].clips.length < before.lanes[0].clips.length - 1);
+  await cmd('z');
+  assert.deepEqual((await data()).lanes, before.lanes);
+  await cmd('k');
+  await page.keyboard.type('chnl mx');
+  await page.keyboard.press('Enter');
+  await page.locator('#mixer-view').waitFor({ state: 'visible' });
+  const param = page.locator('#mixer-view .automation select').first();
+  await param.click();
+  await page.keyboard.type('pan');
+  await page.keyboard.press('Enter');
+  assert.equal(await param.inputValue(), 'pan');
+  await button('Song track').click();
+  await button('Return to start').hover();
+  await page.getByRole('tooltip').waitFor();
+  assert.match(await page.getByRole('tooltip').innerText(), /bar one/);
+  await button('Riff library').click();
+  await page.keyboard.type('xxzzxx');
+  await page.getByText('No matching commands').waitFor();
+  await page.keyboard.press('Backspace');
+  assert.equal(await page.locator('.command-search').inputValue(), 'xxzzx');
+  await page.keyboard.press('Escape');
+  await at(1, 1).click();
   await cmd('c');
   await at(8, 1).click();
   assert.deepEqual((await data()).lanes, before.lanes);
@@ -90,6 +117,15 @@ export async function checkEditing(page) {
       .find((r) => r.id === original.riff)
       .notes.some((n) => n.pitch === pitch && n.step === 9 && n.length === 5),
   );
+  await note(4).click();
+  for (let i = 0; i < 6; i++) await page.keyboard.press('Shift+ArrowRight');
+  await page.keyboard.press('Backspace');
+  assert.ok(
+    !(await data()).riffs
+      .find((r) => r.id === original.riff)
+      .notes.some((n) => n.pitch === pitch && [3, 9].includes(n.step)),
+  );
+  await cmd('z');
   await cmd('z');
   await cmd('z');
   await button('Song track').click();

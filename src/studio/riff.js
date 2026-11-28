@@ -123,6 +123,7 @@ export function riffEditor(
           if (index >= 0) {
             view.note = index;
             view.redraw();
+            host.querySelector('.note-cell.picked')?.focus({ preventScroll: true });
             audition(n);
             return;
           }
@@ -235,12 +236,17 @@ export function riffEditor(
     edit('mute note', (r) => (r.notes[view.note].muted = !n.muted)),
   );
   detail.append(mute);
-  detail.append(
-    button('Delete note', () => {
-      const i = view.note;
-      view.note = null;
-      edit('delete note', (r) => r.notes.splice(i, 1));
-    }),
-  );
+  const deleteNote = button('Delete note', () => {
+    const i = view.note;
+    view.note = null;
+    edit('delete note', (r) => r.notes.splice(i, 1));
+  });
+  detail.append(deleteNote);
+  bench.onkeydown = (e) => {
+    if (['Delete', 'Backspace'].includes(e.key) && !e.target.closest('input,textarea,select')) {
+      e.preventDefault();
+      deleteNote.click();
+    }
+  };
   bench.append(detail);
 }

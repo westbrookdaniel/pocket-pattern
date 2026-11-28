@@ -201,6 +201,7 @@ export function consolePlayer(api) {
     else recorder.cancel();
     surfaceUI.close();
     api.stopPreview();
+    s.keyboardAnchor = s.noteAnchor = null;
     s.page = mode;
 
     s.pasteArea = null;
@@ -223,6 +224,7 @@ export function consolePlayer(api) {
     draw();
   }
   function useRiff(id) {
+    s.noteAnchor = null;
     const r = model().riffs.find((r) => r.id === id);
     if (!r) return;
     s.riffId = id;
@@ -320,19 +322,73 @@ export function consolePlayer(api) {
   }
   function remove() {
     if (s.page === 'Riff') {
+      if (s.noteAnchor) {
+        const r = riff(),
+          at = s.riffBar * 16 + s.step,
+          a = s.noteAnchor;
+        const selected = r.notes.filter(
+          (n) =>
+            n.instrument === s.inst &&
+            (n.channel ?? 0) === (s.channel ?? 0) &&
+            (s.inst !== 'Sample' || n.sampleId === s.sampleId) &&
+            n.pitch >= Math.min(a.pitch, s.pitch) &&
+            n.pitch <= Math.max(a.pitch, s.pitch) &&
+            n.step <= Math.max(a.at, at) &&
+            n.step + n.length > Math.min(a.at, at),
+        );
+        const indices = new Set(selected.map((n) => r.notes.indexOf(n)));
+        if (indices.size)
+          edit('delete selected notes', (p) => {
+            const dest = p.riffs.find((q) => q.id === r.id);
+            dest.notes = dest.notes.filter((_, i) => !indices.has(i));
+          });
+        s.noteAnchor = null;
+        return;
+      }
       const idx = noteIndex(riff());
       if (idx < 0) return;
       return edit('delete note', (p) =>
         p.riffs.find((r) => r.id === riff().id).notes.splice(idx, 1),
       );
     }
-    if (s.page === 'Video')
-      return edit(
-        'delete video clip',
-        (p) =>
-          (p.visuals = p.visuals.filter((c) => c.bar !== s.bar || (c.layer ?? 0) !== s.videoLane)),
-      );
+    if (s.page === 'Video') {
+      const a = s.keyboardAnchor ?? { bar: s.bar, lane: s.videoLane };
+      const hit = (c) =>
+        c.bar >= Math.min(a.bar, s.bar) &&
+        c.bar <= Math.max(a.bar, s.bar) &&
+        (c.layer ?? 0) >= Math.min(a.lane, s.videoLane) &&
+        (c.layer ?? 0) <= Math.max(a.lane, s.videoLane);
+      if (model().visuals.some(hit))
+        edit('delete video cues', (p) => {
+          p.visuals = p.visuals.filter((c) => !hit(c));
+        });
+      s.keyboardAnchor = null;
+      return;
+    }
     if (s.page !== 'Song') return;
+    const start = s.keyboardAnchor ?? { lane: s.lane, bar: s.bar };
+    if (Math.max(start.lane, s.lane) >= 24) {
+      const fields = [['volume'], ['reverb'], ['bpm', 'tempoRamp'], ['mode', 'transpose']]
+        .slice(Math.max(0, Math.min(start.lane, s.lane) - 24), Math.max(start.lane, s.lane) - 23)
+        .flat();
+      const inRange = (p) =>
+        p.bar >= Math.min(start.bar, s.bar) && p.bar <= Math.max(start.bar, s.bar);
+      if (
+        s.selection.size ||
+        model().master?.some((p) => inRange(p) && fields.some((k) => k in p))
+      ) {
+        edit('clear selected cells', (song) => {
+          for (const p of song.master ?? [])
+            if (inRange(p)) for (const key of fields) delete p[key];
+          song.master = (song.master ?? []).filter((p) => Object.keys(p).length > 1);
+          for (const lane of song.lanes)
+            lane.clips = lane.clips.filter((c) => !s.selection.has(c.id));
+        });
+      }
+      s.selection.clear();
+      s.keyboardAnchor = null;
+      return;
+    }
     const c = selected();
     if (c)
       edit(
@@ -430,6 +486,22 @@ export function consolePlayer(api) {
   }
   function files() {
     menu('Load and save', [
+      [
+        'Project usage',
+        () => {
+          const p = model();
+          menu(
+            'Project usage',
+            [
+              [api.samples().length + ' samples', () => go('Samples')],
+              [p.riffs.length + ' riffs', () => library()],
+              [p.visuals.length + ' video cues', () => go('Video')],
+              [p.bars + ' bars · ' + p.lanes.length + ' channels', () => go('Song')],
+            ],
+            { back: files },
+          );
+        },
+      ],
       ['Load selected song', loadSlot],
       ['Save to selected slot', fileOps.save],
       ['Jukebox', fileOps.jukebox],
@@ -513,7 +585,9 @@ export function consolePlayer(api) {
     menu('Controller help', [
       ['D-pad / arrows: move', context],
       ['Cross / X: place', context],
-      ['Square / Delete: erase', context],
+      ['Shift + arrows: select cells', context],
+      ['Delete / Backspace: erase selection', context],
+      ['Cmd / Ctrl + K: search commands', context],
       ['Circle / C: menu', context],
       ['Triangle / Esc: back', context],
       ['Start / Space: play', context],
@@ -836,7 +910,7 @@ export function consolePlayer(api) {
     s.riffId = null;
     s.sampleId = null;
     s.bar = s.lane = s.firstBar = s.firstLane = s.videoLane = 0;
-    s.anchor = null;
+    s.anchor = s.keyboardAnchor = s.noteAnchor = null;
     s.world = false;
     useRiff(model().riffs[0]?.id);
   }
@@ -896,7 +970,7 @@ export function consolePlayer(api) {
     if (s.page === 'Riff') return noteClick(s.pitch, s.step);
     return context();
   }
-  function move(dx, dy) {
+  function move(dx, dy, extend = false) {
     const m = surfaceUI.menu;
     if (m) {
       if (m.form) return m.move(dx, dy);
@@ -913,12 +987,19 @@ export function consolePlayer(api) {
         setPoints(points);
       }
     } else if (s.page === 'Riff') {
+      s.noteAnchor = extend
+        ? (s.noteAnchor ?? { pitch: s.pitch, at: s.riffBar * 16 + s.step })
+        : null;
+      const fromGrid = document.activeElement?.closest('.work-roll');
       const pos = clamp(s.riffBar * 16 + s.step + dx, 0, (riff()?.bars ?? 1) * 16 - 1);
       if (heldNote && dx) heldNote.length = Math.max(1, pos - heldNote.step + 1);
       s.step = pos % 16;
       s.riffBar = Math.floor(pos / 16);
       s.pitch = clamp(s.pitch - dy, 0, 127);
       s.oct = Math.floor(s.pitch / 12);
+      draw();
+      if (fromGrid)
+        songScreen.root.querySelector('.work-roll [data-step][aria-pressed=true]')?.focus();
     } else if (s.page === 'Files') {
       s.slot = clamp(s.slot + dx + dy * 5, s.bank * 15, s.bank * 15 + 14);
     } else if (s.page === 'Samples') {
@@ -945,7 +1026,19 @@ export function consolePlayer(api) {
       }
     } else {
       const gridFocus = s.page === 'Song' && document.activeElement?.closest('.song-scroll');
-      moveTo((s.page === 'Video' ? s.videoLane : s.lane) + dy, s.bar + dx);
+      if (s.page === 'Song') {
+        const lane = clamp(s.lane + dy, 0, s.world ? 23 : 27);
+        const bar = clamp(s.bar + dx, 0, maxBars - 1);
+        s.keyboardAnchor = extend ? (s.keyboardAnchor ?? { lane: s.lane, bar: s.bar }) : null;
+        const start = s.keyboardAnchor ?? { lane, bar };
+        regions.marquee(start.lane, start.bar, lane, bar, false);
+      } else {
+        s.keyboardAnchor =
+          extend && s.page === 'Video'
+            ? (s.keyboardAnchor ?? { lane: s.videoLane, bar: s.bar })
+            : null;
+        moveTo((s.page === 'Video' ? s.videoLane : s.lane) + dy, s.bar + dx);
+      }
       if (gridFocus)
         songScreen.root.querySelector('.song-row [aria-current]')?.focus({ preventScroll: true });
     }
@@ -958,6 +1051,7 @@ export function consolePlayer(api) {
     draw();
   }
   function trackClick(lane, bar, act, shift = false) {
+    s.keyboardAnchor = null;
     moveTo(lane, bar);
     if (!act) return;
     if (s.page === 'Song' && lane >= 24) return masterMenu();
@@ -981,6 +1075,7 @@ export function consolePlayer(api) {
   }
   let noteClipboard;
   function editNote(pitch, step, index, dy, dx, resize, copy) {
+    s.noteAnchor = null;
     const r = riff(),
       at = s.riffBar * 16 + step,
       old = r.notes[index];
@@ -1100,6 +1195,13 @@ export function consolePlayer(api) {
     s,
     optionActions,
     editNote,
+    selectNotes(pitch, step, endPitch, endStep, extend) {
+      if (!extend || !s.noteAnchor) s.noteAnchor = { pitch, at: s.riffBar * 16 + step };
+      s.pitch = endPitch;
+      s.step = endStep;
+      draw();
+      songScreen.root.querySelector('.work-roll [data-step][aria-pressed=true]')?.focus();
+    },
     cd: api.cd,
     videoFrame: api.videoFrame,
     riffPanel,
@@ -1151,6 +1253,7 @@ export function consolePlayer(api) {
     plotPoint,
     curveAction,
     chooseChannel: (i) => {
+      s.noteAnchor = null;
       s.channel = i;
       const n = riff()?.notes.find((n) => (n.channel ?? 0) === i);
       if (n) {
@@ -1172,11 +1275,13 @@ export function consolePlayer(api) {
       draw();
     },
     octave: (o) => {
+      s.noteAnchor = null;
       s.oct = o;
-      s.pitch = o * 12 + (s.pitch % 12);
+      s.pitch = Math.min(127, o * 12 + (s.pitch % 12));
       draw();
     },
     riffPage: (b) => {
+      s.noteAnchor = null;
       s.riffBar = clamp(b, 0, (riff()?.bars ?? 1) - 1);
       draw();
     },
@@ -1209,7 +1314,10 @@ export function consolePlayer(api) {
       document.querySelector('#tools .recording') !== null ||
       ctl('record').classList.contains('recording'),
     drawRiff: run((lane, first, last) => regions.drawRiff(lane, first, last, riff())),
-    marquee: run(regions.marquee),
+    marquee: run((...args) => {
+      s.keyboardAnchor = null;
+      regions.marquee(...args);
+    }),
     mode: (i) => go(tabs[i]),
     tempo: run(() => {
       if (!panel || api.canLeave()) tempo();
@@ -1314,7 +1422,7 @@ export function consolePlayer(api) {
     c: context,
     ContextMenu: context,
     Escape: back,
-    Backspace: back,
+    Backspace: remove,
     Delete: remove,
     l: () => library(),
     r: editRiff,
@@ -1323,6 +1431,40 @@ export function consolePlayer(api) {
     ' ': () => (surfaceUI.menu ? play() : panelPlay()),
   };
   function key(e) {
+    if (e.isComposing) return;
+    if (
+      (e.metaKey || e.ctrlKey) &&
+      !e.target.closest('input:not(.command-search),select,textarea,[contenteditable=true]') &&
+      e.key.toLowerCase() === 'k' &&
+      !document.querySelector('dialog[open]')
+    ) {
+      e.preventDefault();
+      menu('Find command', [
+        ...new Map([...optionActions(), ...Object.entries(ui.devices)]),
+        ['Load and save', files],
+        ['Riff library', library],
+        ['Music jam', () => go('Jam')],
+        ['Play or stop', panelPlay],
+        ['Record', record],
+      ]);
+      surfaceUI.menu.search.focus();
+      return;
+    }
+    if (surfaceUI.menu?.searchKey?.(e)) return;
+    if (surfaceUI.menu && e.target.closest('dialog[open] .ps-popup')) {
+      if (e.key === 'Tab' || e.target.closest('.song-close')) return;
+      const action = {
+        Escape: back,
+        ArrowDown: () => move(0, 1),
+        ArrowUp: () => move(0, -1),
+        Enter: confirm,
+      }[e.key];
+      if (action) {
+        e.preventDefault();
+        run(action)();
+      }
+      return;
+    }
     const editingText = e.target.isContentEditable || e.target.closest('input,select,textarea');
     if (!editingText && !surfaceUI.menu && !panel && !document.querySelector('dialog[open]')) {
       const k = e.key.toLowerCase();
@@ -1336,7 +1478,14 @@ export function consolePlayer(api) {
         if (!e.repeat) run(() => (s.page === 'Song' ? regions.command(k) : noteCommand(k)))();
         return;
       }
-      if (s.page === 'Song' && !e.metaKey && !e.ctrlKey && k === 'delete' && s.selection.size) {
+      if (
+        s.page === 'Song' &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        ['delete', 'backspace'].includes(k) &&
+        s.selection.size &&
+        Math.max(s.lane, s.keyboardAnchor?.lane ?? 0) < 24
+      ) {
         e.preventDefault();
         run(() => regions.command('delete'))();
         return;
@@ -1380,6 +1529,27 @@ export function consolePlayer(api) {
         e.preventDefault();
         go('Song');
       }
+      return;
+    }
+    if (
+      e.shiftKey &&
+      !surfaceUI.menu &&
+      e.key.startsWith('Arrow') &&
+      ['Song', 'Riff', 'Video'].includes(s.page)
+    ) {
+      const [dx, dy] = {
+        ArrowLeft: [-1, 0],
+        ArrowRight: [1, 0],
+        ArrowUp: [0, -1],
+        ArrowDown: [0, 1],
+      }[e.key];
+      e.preventDefault();
+      move(dx, dy, true);
+      return;
+    }
+    if (surfaceUI.menu && e.key === 'Backspace') {
+      e.preventDefault();
+      back();
       return;
     }
     if (e.key === 'Enter' && e.target.closest('.console-rail button')) return;

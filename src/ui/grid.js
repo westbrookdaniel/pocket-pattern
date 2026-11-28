@@ -67,6 +67,12 @@ export class Grid {
         return;
       }
       if (!e.target.matches('.pad')) return;
+      if (['Delete', 'Backspace'].includes(e.key)) {
+        e.preventDefault();
+        if (!this.locked && e.target.getAttribute('aria-pressed') === 'true')
+          this.change(e.target, e.target, false);
+        return;
+      }
       const pads = [...host.querySelectorAll('.pad')],
         move = { ArrowRight: 1, ArrowLeft: -1, ArrowUp: -this.columns, ArrowDown: this.columns }[
           e.key

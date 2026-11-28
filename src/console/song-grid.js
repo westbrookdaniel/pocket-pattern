@@ -114,9 +114,8 @@ export function songGrid(host, actions, image) {
     head.hidden = state.playhead == null;
     if (!head.hidden) head.style.left = state.playhead * width + 'px';
     const key = [left, top, right, bottom, width, height].join(':');
-    const anchor = state.anchor
-      ? [state.anchor.lane, state.anchor.bar, state.lane, state.bar].join(':')
-      : '';
+    const origin = state.anchor ?? state.keyboardAnchor;
+    const anchor = origin ? [origin.lane, origin.bar, state.lane, state.bar].join(':') : '';
     if (windowKey !== key || song !== paintedSong || anchorKey !== anchor) {
       const hadFocus = cells.contains(document.activeElement);
       const rows = document.createDocumentFragment(),
@@ -151,6 +150,11 @@ export function songGrid(host, actions, image) {
         title.textContent = master ? masterLanes[lane - 24] : laneTitles[lane];
         lettering(number, number.textContent, !master);
         head.append(number, title);
+        head.title = (master ? 'Master ' : 'Channel ' + (lane + 1) + ' · ') + title.textContent;
+        head.style.setProperty(
+          '--channel-level',
+          Math.round(100 * (song.lanes[lane]?.mix.volume ?? 0)) + '%',
+        );
         heads.append(head);
         const row = document.createElement('div');
         row.className = 'song-row';
@@ -192,11 +196,11 @@ export function songGrid(host, actions, image) {
             }
           }
           if (
-            state.anchor &&
-            lane >= Math.min(state.lane, state.anchor.lane) &&
-            lane <= Math.max(state.lane, state.anchor.lane) &&
-            b >= Math.min(state.bar, state.anchor.bar) &&
-            b <= Math.max(state.bar, state.anchor.bar)
+            origin &&
+            lane >= Math.min(state.lane, origin.lane) &&
+            lane <= Math.max(state.lane, origin.lane) &&
+            b >= Math.min(state.bar, origin.bar) &&
+            b <= Math.max(state.bar, origin.bar)
           )
             cell.classList.add('in-area');
           row.append(cell);

@@ -1,11 +1,12 @@
 import { assignment, defaultJamMix } from './jam-settings.js';
 import { button, node } from './controls.js';
 import { riffSong } from './project.js';
-import { playSong } from '../studio-audio/index.js';
+import { playJam } from '../studio-audio/jam-player.js';
+import { jamClock } from './jam-clock.js';
 const keyBanks = ['1234', 'qwer', 'asdf', 'zxcv'];
 export function jam(
   host,
-  { song, score, context, loadSample, onError, commitJam, assign, changeMix },
+  { song, score, context, transport, loadSample, onError, commitJam, assign, changeMix },
 ) {
   let voices = new Map(),
     serial = 0,
@@ -14,38 +15,47 @@ export function jam(
     active = false,
     frame,
     gameKeys = new Set();
+  let grid;
+  function beatGrid(ctx) {
+    return (grid ??= jamClock(
+      () => ctx.currentTime,
+      () => song().bpm,
+      transport,
+    ));
+  }
   let clock,
     recordControl,
     menuBank = 0;
   const momentary = new Set(),
     breaks = new Map(),
     melodySteps = [11, 9, 12, 7, 4, 5, 2, 0];
-  function beginHit(v) {
+  function beginHit(v, atBeat) {
     if (!take || !v.player || v.silent) return;
+    const beat = Math.max(atBeat ?? grid.beatAt(clock.currentTime), v.player.launch, take.beat);
     v.hit = {
       bank: v.bank,
       riff: v.riff,
-      start: step(),
-      offset: Math.floor(v.player.position() * 16),
+      start: Math.round((beat - take.beat) * 4),
+      offset: Math.floor(v.player.position(beat) * 16),
       note: v.note,
       volume: v.volume,
       octave: v.octave,
     };
     take.hits.push(v.hit);
   }
-  function silence(bank, value) {
+  function silence(bank, value, beat) {
     for (const v of voices.values())
       if (v.bank === bank && !v.extra && v.player && v.silent !== value) {
-        if (value) closeHit(v);
+        if (value) closeHit(v, beat);
         v.silent = value;
-        for (const id of v.lanes) v.player.setMix(id, { mute: value });
-        if (!value) beginHit(v);
+        for (const id of v.lanes) v.player.setMix(id, { mute: value }, beat);
+        if (!value) beginHit(v, beat);
       }
   }
-  const step = () => Math.max(0, Math.round(((clock.currentTime - take.start) * song().bpm) / 15));
-  function closeHit(voice) {
+  const step = () => Math.max(0, Math.round((grid.beatAt(clock.currentTime) - take.beat) * 4));
+  function closeHit(voice, beat) {
     if (take && voice?.hit) {
-      voice.hit.end = Math.max(voice.hit.start + 1, step());
+      voice.hit.end = beat === undefined ? step() : Math.round((beat - take.beat) * 4);
       delete voice.hit;
     }
   }
@@ -55,6 +65,20 @@ export function jam(
     voice?.player?.stop();
     voices.delete(k);
   };
+  function releaseVoice(key) {
+    const v = voices.get(key);
+    if (!v) return;
+    v.releasing = true;
+    if (!v.player) return;
+    v.endBeat = Math.max(v.player.launch + 1, grid.next());
+    v.player.finish(v.endBeat);
+  }
+  function padState(bank, pad) {
+    const v = voices.get(bank + ':' + pad);
+    if (!v) return 'off';
+    if (v.releasing) return 'stopping';
+    return !v.player || grid.beatAt(clock.currentTime) < v.player.launch ? 'queued' : 'playing';
+  }
   function pause() {
     if (take && take.pausedAt === undefined) take.pausedAt = clock.currentTime;
     serial++;
@@ -68,6 +92,7 @@ export function jam(
   function stop() {
     pause();
     take = null;
+    grid = null;
   }
   async function trigger(bank, pad, oneShot = false, keyOverride) {
     const k = keyOverride ?? bank + ':' + (oneShot ? 'break' : '') + pad;
@@ -79,7 +104,12 @@ export function jam(
         );
       if (!riff) return;
       if (voices.has(k)) {
-        stopVoice(k);
+        const v = voices.get(k);
+        if (v.releasing) {
+          v.releasing = false;
+          delete v.endBeat;
+          v.player?.resume();
+        } else releaseVoice(k);
         updateLights();
         return;
       }
@@ -121,21 +151,21 @@ export function jam(
             n.pitch = Math.max(0, Math.min(127, n.pitch + 12 * mix.octave));
       }
       Object.assign(voice, { volume: mix.volume, octave: mix.octave, pad, bank, oneShot });
-      const player = await playSong(ctx, music, {
+      const player = await playJam(ctx, music, {
+        grid: beatGrid(ctx),
+        cancelled: () => token !== serial || voices.get(k) !== voice,
         loadSample,
         loop: !oneShot,
-        onEnd: oneShot
-          ? () => {
-              if (voices.get(k) === voice) {
-                closeHit(voice);
-                voices.delete(k);
-                updateLights();
-              }
-            }
-          : undefined,
+        onEnd: (beat) => {
+          if (voices.get(k) === voice) {
+            closeHit(voice, beat);
+            voices.delete(k);
+            updateLights();
+          }
+        },
       });
       if (token !== serial || voices.get(k) !== voice) {
-        player.stop();
+        player?.stop();
         return;
       }
       voice.player = player;
@@ -143,8 +173,13 @@ export function jam(
       voice.riff = riff.id;
       voice.extra = oneShot;
       voice.lanes = music.lanes.map((l) => l.id);
-      if (breaks.has(bank) && !oneShot) silence(bank, true);
+      if (keyOverride?.endsWith(':fill') && breaks.get(bank) === pad)
+        silence(bank, true, player.launch);
+      const fill = voices.get(bank + ':' + breaks.get(bank) + ':fill');
+      if (fill?.player && !oneShot)
+        silence(bank, true, Math.max(fill.player.launch, player.launch));
       else beginHit(voice);
+      if (voice.releasing) releaseVoice(k);
     } catch (e) {
       if (voices.get(k) !== intendedVoice) return;
       stopVoice(k);
@@ -171,7 +206,21 @@ export function jam(
   function updateLights() {
     host
       .querySelectorAll('.jam-pad')
-      .forEach((b) => (b.ariaPressed = String(voices.has(b.dataset.key))));
+      .forEach(
+        (b) =>
+          (b.ariaPressed = String(
+            voices.has(b.dataset.key) && !voices.get(b.dataset.key).releasing,
+          )),
+      );
+  }
+  function endBreak(bank) {
+    if (!breaks.has(bank)) return;
+    const key = bank + ':' + breaks.get(bank) + ':fill';
+    const fill = voices.get(key);
+    breaks.delete(bank);
+    if (fill?.player) releaseVoice(key);
+    else stopVoice(key);
+    silence(bank, false, fill?.endBeat ?? grid?.next());
   }
   function poll() {
     if (!active) return;
@@ -213,14 +262,12 @@ export function jam(
                 ? 1
                 : null
             : null;
-        if (direction !== null && breaks.get(i) !== direction) {
-          if (breaks.has(i)) stopVoice(i + ':fill');
-          breaks.set(i, direction);
-          silence(i, true);
-          trigger(i, direction, true, i + ':fill');
-        } else if (direction === null && breaks.delete(i)) {
-          stopVoice(i + ':fill');
-          silence(i, false);
+        if (breaks.get(i) !== direction && (breaks.has(i) || direction !== null)) {
+          endBreak(i);
+          if (direction !== null) {
+            breaks.set(i, direction);
+            trigger(i, direction, true, i + ':' + direction + ':fill');
+          }
         }
         for (let p = 0; p < 8; p++)
           if (g.buttons[p]?.pressed) {
@@ -228,7 +275,7 @@ export function jam(
             down.add(k);
             if (!gameKeys.has(k) && !menuOpen) {
               const id = i + ':' + (p >= 4 ? 'break' : '') + (p % 4);
-              const had = voices.has(id);
+              const had = voices.has(id) && !voices.get(id).releasing;
               trigger(i, p % 4, p >= 4);
               if (consoleMode && !had && (p >= 4 || !g.buttons[9]?.pressed)) momentary.add(k);
             }
@@ -236,14 +283,12 @@ export function jam(
       }
     for (const bank of breaks.keys())
       if (!navigator.getGamepads?.()[bank]) {
-        breaks.delete(bank);
-        stopVoice(bank + ':fill');
-        silence(bank, false);
+        endBreak(bank);
       }
     for (const key of momentary)
       if (!down.has(key)) {
         const [i, p] = key.split(':').map(Number);
-        stopVoice(i + ':' + (p >= 4 ? 'break' : '') + (p % 4));
+        releaseVoice(i + ':' + (p >= 4 ? 'break' : '') + (p % 4));
         momentary.delete(key);
         updateLights();
       }
@@ -253,6 +298,7 @@ export function jam(
   function render() {
     cancelAnimationFrame(frame);
     if (take?.pausedAt !== undefined) {
+      take.beat += grid.beatAt(clock.currentTime) - grid.beatAt(take.pausedAt);
       take.start += clock.currentTime - take.pausedAt;
       delete take.pausedAt;
     }
@@ -264,12 +310,13 @@ export function jam(
         try {
           if (!take) {
             clock = await context();
-            take = { start: clock.currentTime, hits: [] };
+            const beat = beatGrid(clock).next();
+            take = { start: grid.timeAt(beat), beat, hits: [] };
             for (const v of voices.values()) beginHit(v);
             record.textContent = 'Keep performance';
             return;
           }
-          for (const v of voices.values()) closeHit(v);
+          for (const v of voices.values()) closeHit(v, v.endBeat);
           const hits = take.hits;
           if (hits.length && !commitJam(hits, asNew === true)) {
             for (const v of voices.values()) beginHit(v);
@@ -358,6 +405,11 @@ export function jam(
   });
   return {
     render,
+    nextBeatTime(ctx) {
+      const timing = beatGrid(ctx);
+      return timing.timeAt(timing.next());
+    },
+    beat: () => (grid && clock ? Math.max(0, Math.floor(grid.beatAt(clock.currentTime))) % 4 : -1),
     menuBank: (bank) => (menuBank = bank),
     stop,
     trigger,
@@ -369,7 +421,8 @@ export function jam(
       render();
     },
     break: (bank, pad) => trigger(bank, pad, true),
-    down: (bank, pad) => voices.has(bank + ':' + pad),
+    padState,
+    down: (bank, pad) => voices.has(bank + ':' + pad) && !voices.get(bank + ':' + pad).releasing,
     elapsed: () => {
       const sec = take ? Math.max(0, Math.floor(clock.currentTime - take.start)) : 0;
       return [Math.floor(sec / 3600), Math.floor(sec / 60) % 60, sec % 60]

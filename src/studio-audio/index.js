@@ -1,3 +1,4 @@
+import { loadSamples } from './load-samples.js';
 import { createMixer, mixHistory, mixTail } from './mixer.js';
 import { compileSong, songPosition } from './timeline.js';
 import { sampleRelease } from './voices.js';
@@ -9,26 +10,10 @@ const EXPORT_BLOCK_FRAMES = 24 * EXPORT_SAMPLE_RATE;
 const EXPORT_CHUNK_SECONDS = 8;
 const SAMPLE_CACHE_LIMIT = 64 * 1024 * 1024;
 
-async function loadSamples(ctx, events, loadSample) {
-  const ids = new Set(
-    events
-      .filter((event) => event.instrument === 'Sample' && !event.modulator)
-      .map((event) => event.sampleId),
-  );
-  const buffers = new Map();
-  for (const id of ids) {
-    const buffer = id && (await loadSample?.(ctx, id));
-    if (!buffer)
-      throw new Error(id ? `Could not load sample ${id}.` : 'A sample note is missing its sample.');
-    buffers.set(id, buffer);
-  }
-  return buffers;
-}
-
 export async function playSong(
   ctx,
   score,
-  { loadSample, onEnd, metering = false, startBar = 0, loop = false, resumePosition } = {},
+  { loadSample, onEnd, metering = false, startBar = 0, loop = false, startAt, resumePosition } = {},
 ) {
   const timeline = compileSong(score, startBar);
   if (ctx.state === 'closed') throw new Error('The audio player is closed.');
@@ -44,7 +29,8 @@ export async function playSong(
           timeline.duration - 0.001,
           Math.max(0, timeline.map.secondsAt(resume) - timeline.map.secondsAt(timeline.startBar)),
         );
-  const start = ctx.currentTime + (resume == null ? 0.06 : 0) - elapsed;
+  const start =
+    (resume == null ? (startAt?.() ?? ctx.currentTime + 0.06) : ctx.currentTime) - elapsed;
   const end = start + timeline.duration;
   let eventCycle = 0;
   let eventIndex = 0;
@@ -120,7 +106,33 @@ export async function playSong(
     stop();
     throw error;
   }
+  const span = (timeline.bars - timeline.startBar) * 4;
+  const firstTime = timeline.map.secondsAt(timeline.startBar);
+  const firstBeatLength = timeline.map.secondsAt(timeline.startBar + 0.25) - firstTime;
   return {
+    beats: {
+      beatAt(time) {
+        const elapsed = time - start;
+        if (elapsed < 0) return elapsed / firstBeatLength;
+        const cycle = Math.floor(elapsed / timeline.duration);
+        return (
+          cycle * span +
+          4 *
+            (timeline.map.barAt(firstTime + elapsed - cycle * timeline.duration) -
+              timeline.startBar)
+        );
+      },
+      timeAt(beat) {
+        if (beat < 0) return start + beat * firstBeatLength;
+        const cycle = Math.floor(beat / span);
+        return (
+          start +
+          cycle * timeline.duration +
+          timeline.map.secondsAt(timeline.startBar + (beat - cycle * span) / 4) -
+          firstTime
+        );
+      },
+    },
     stop,
     position,
     levels: mixer.levels,
