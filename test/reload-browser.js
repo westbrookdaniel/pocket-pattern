@@ -1,10 +1,11 @@
+import { click as command } from './console-nav.js';
 import assert from 'node:assert/strict';
 
 // Force the write to remain queued while navigating, rather than racing the browser's lock scheduler.
 export async function checkReload(page) {
   const blocker = await page.context().newPage();
   await blocker.goto(page.url());
-  const click = (name) => page.getByRole('button', { name, exact: true }).click();
+  const click = (name) => command(page, name);
   const lock = async (key) => {
     await blocker.evaluate((key) => {
       delete window.releaseWrite;

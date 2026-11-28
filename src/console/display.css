@@ -1675,10 +1675,280 @@ body.ps-mode
 }
 
 /* One native scrollport owns the bar ruler, channel column and timeline. */
-.song-timeline .song-scroll {grid-area:1 / 1 / 3 / 3;overflow-anchor:none}
-.scroll-sheet {display:grid;width:max-content;grid-template-columns:var(--gutter) auto;grid-template-rows:26px auto;isolation:isolate}
-.scroll-sheet .song-corner {position:sticky;top:0;left:0;z-index:6;grid-area:1/1;background:#172b37}
-.scroll-sheet .song-ruler {position:sticky;top:0;grid-area:1/2;z-index:5;overflow:clip;background:#101b34}
-.scroll-sheet .song-labels {position:sticky;left:0;align-self:stretch;grid-area:2/1;z-index:4}
-.scroll-sheet .song-space {grid-area:2/2}
-.scroll-sheet .song-ruler span,.scroll-sheet .song-labels button {transform:none}
+.song-timeline .song-scroll {
+  grid-area: 1 / 1 / 3 / 3;
+  overflow-anchor: none;
+}
+.scroll-sheet {
+  display: grid;
+  width: max-content;
+  grid-template-columns: var(--gutter) auto;
+  grid-template-rows: 26px auto;
+  isolation: isolate;
+}
+.scroll-sheet .song-corner {
+  position: sticky;
+  top: 0;
+  left: 0;
+  z-index: 6;
+  grid-area: 1/1;
+  background: #172b37;
+}
+.scroll-sheet .song-ruler {
+  position: sticky;
+  top: 0;
+  grid-area: 1/2;
+  z-index: 5;
+  overflow: clip;
+  background: #101b34;
+}
+.scroll-sheet .song-labels {
+  position: sticky;
+  left: 0;
+  align-self: stretch;
+  grid-area: 2/1;
+  z-index: 4;
+}
+.scroll-sheet .song-space {
+  grid-area: 2/2;
+}
+.scroll-sheet .song-ruler span,
+.scroll-sheet .song-labels button {
+  transform: none;
+}
+
+/* A single transport and tool rail stays within reach in every editor. */
+.song-mode .song-console {
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+}
+.song-console .workflow-toolbar {
+  display: grid;
+  grid-template: auto auto / minmax(0, 1fr) auto;
+  gap: 4px;
+}
+.song-console .workflow-toolbar .song-transport {
+  grid-area: 1/1;
+  min-width: 0;
+}
+.workflow-toolbar .options-key {
+  grid-area: 1/2;
+  align-self: stretch;
+  padding: 0 12px;
+}
+.workflow-toolbar .workflow-edit {
+  grid-area: 2/1/3/-1;
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  min-width: 0;
+  overflow: auto;
+  padding: 4px;
+}
+.workflow-edit > * {
+  flex-shrink: 0;
+}
+.workflow-edit .project-history-keys {
+  margin-left: auto;
+  display: flex;
+  gap: 3px;
+}
+.workflow-edit button {
+  min-height: 32px;
+  white-space: nowrap;
+}
+.workflow-edit button:disabled {
+  opacity: 0.46;
+}
+.workflow-edit small {
+  margin-left: 4px;
+  color: #abe0cc;
+  font-size: 0.86em;
+}
+.workflow-edit small {
+  display: inline-block;
+  max-width: 12ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+.workflow-edit small:empty {
+  display: none;
+}
+.song-console .song-deck,
+.song-console .console-panel {
+  grid-area: 2/1;
+}
+.song-console .song-tools {
+  display: flex;
+  justify-content: space-between;
+  padding: 3px 6px;
+  min-height: 30px;
+}
+.picker-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+}
+.ps-popup .picker-controls :is(button, select) {
+  font: inherit;
+  font-size: 14px;
+  color: #eee;
+  background: #223441;
+  border: 2px outset #657882;
+  padding: 4px 7px;
+}
+.ps-popup .picker-controls [aria-pressed='true'] {
+  background: #1538b4;
+  color: white;
+  border-style: inset;
+}
+.ps-popup .picker-controls :disabled {
+  opacity: 0.5;
+}
+@media (min-width: 1000px) {
+  .song-console .workflow-toolbar {
+    grid-template: auto / minmax(340px, 1fr) auto auto;
+    gap: 6px;
+  }
+  .workflow-toolbar .workflow-edit {
+    grid-area: 1/2;
+  }
+  .workflow-toolbar .options-key {
+    grid-area: 1/3;
+  }
+}
+@media (max-width: 700px) {
+  .song-console .workflow-toolbar .song-transport {
+    grid-area: 1/1;
+  }
+  .workflow-edit button,
+  .ps-popup .picker-controls :is(select, button) {
+    min-height: 44px;
+  }
+  .workflow-edit .project-history-keys {
+    margin-left: 0;
+  }
+  .song-console .workflow-toolbar .options-key {
+    min-width: 46px;
+    padding: 1px 4px;
+  }
+  .song-console .workflow-toolbar .song-play {
+    min-width: 44px !important;
+  }
+  .workflow-edit small {
+    max-width: 8ch;
+    display: inline-block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: bottom;
+  }
+}
+.song-marquee:has(.paint-free, .paint-skipped) {
+  display: flex;
+  background: transparent;
+}
+.song-marquee .paint-free {
+  background: #8aff693b;
+  border: 2px solid #95ef61;
+  flex: none;
+}
+.song-marquee .paint-skipped {
+  background: repeating-linear-gradient(135deg, transparent 0 5px, #d4565070 5px 7px);
+  border: 1px dashed #d97168;
+  flex: none;
+}
+
+.song-mode .ps-frame > .ps-popup[data-layout='riff-picker'] {
+  width: min(410px, calc(100% - 16px));
+}
+.ps-popup[data-layout='riff-picker'] .picker-controls button {
+  width: auto;
+  min-width: 0;
+}
+.ps-popup[data-layout='riff-picker'] .picker-controls {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+}
+.ps-popup[data-layout='riff-picker'] .picker-controls select {
+  grid-column: 1/-1;
+}
+
+.song-row .linked-uses {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  background: #0c1929b8;
+  color: #e8f6e8;
+  padding: 0 2px;
+  font-size: 11px;
+  line-height: 1.15;
+  pointer-events: none;
+}
+.song-timeline.world .linked-uses {
+  display: none;
+}
+
+.workflow-toolbar .options-key i {
+  display: none;
+}
+@media (max-width: 700px) {
+  .song-console .workflow-edit.song-actions {
+    display: flex;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    scrollbar-width: thin;
+    scrollbar-color: #6c9946 #101d28;
+  }
+  .song-console .workflow-edit.song-actions button {
+    flex: 0 0 auto;
+    min-width: 44px;
+    width: auto;
+    padding-inline: 9px;
+  }
+  .song-console .workflow-edit.song-actions > * {
+    flex: none;
+  }
+  .workflow-edit .tool-pair button {
+    box-sizing: border-box;
+  }
+  .song-console .workflow-edit.song-actions .tool-pair button {
+    padding: 3px;
+  }
+  .workflow-toolbar .options-key span {
+    display: none;
+  }
+  .workflow-toolbar .options-key i {
+    display: block;
+    font-style: normal;
+    letter-spacing: 1px;
+  }
+  .song-console .workflow-toolbar .song-lcd {
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    min-width: 0;
+    overflow: hidden;
+    gap: 1px;
+  }
+  .song-console .workflow-toolbar .song-lcd strong {
+    max-width: 100%;
+    font-size: 10px;
+  }
+  .song-console .workflow-toolbar .song-lcd b {
+    align-self: flex-start;
+    line-height: 1;
+  }
+  .workflow-toolbar .transport-times {
+    display: none;
+  }
+  .song-console .song-tools .song-view-title {
+    width: auto;
+    flex: 1;
+  }
+  .song-console .workflow-edit:not(:has(button:not([hidden]):enabled)) {
+    display: none;
+  }
+}

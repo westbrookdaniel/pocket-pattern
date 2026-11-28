@@ -1,21 +1,40 @@
+import { jamSets } from './jam-sets.js';
 import { assignment, defaultJamMix } from './jam-settings.js';
-import { button, node } from './controls.js';
+
 import { riffSong } from './project.js';
 import { playJam } from '../studio-audio/jam-player.js';
 import { jamClock } from './jam-clock.js';
-const keyBanks = ['1234', 'qwer', 'asdf', 'zxcv'];
-export function jam(
-  host,
-  { song, score, context, transport, loadSample, onError, commitJam, assign, changeMix },
-) {
+
+export function jam({
+  song,
+  score,
+  context,
+  transport,
+  loadSample,
+  onError,
+  commitJam,
+  changeMix,
+}) {
   let voices = new Map(),
     serial = 0,
     take = null,
-    selected = [],
+    keyboardSet = 0,
+    previousSong,
+    sets,
     active = false,
     frame,
     gameKeys = new Set();
   let grid, sessionStart;
+  function loops() {
+    const current = song();
+    if (current !== previousSong) {
+      if (previousSong?.id !== current.id) keyboardSet = 0;
+      sets = jamSets(current);
+      previousSong = current;
+      keyboardSet = Math.min(keyboardSet, sets.length - 1);
+    }
+    return sets;
+  }
   function beatGrid(ctx) {
     return (grid ??= jamClock(
       () => ctx.currentTime,
@@ -23,9 +42,7 @@ export function jam(
       transport,
     ));
   }
-  let clock,
-    recordControl,
-    menuBank = 0;
+  let clock, recordControl;
   const momentary = new Set(),
     breaks = new Map(),
     melodySteps = [11, 9, 12, 7, 4, 5, 2, 0];
@@ -100,9 +117,11 @@ export function jam(
     let intendedVoice;
     try {
       const s = song(),
-        riff = s.riffs.find(
-          (r) => r.id === (s.jamMelody?.[bank] ?? assignment(s, bank, pad, oneShot)),
-        );
+        riff =
+          s.riffs.find(
+            (r) =>
+              r.id === (s.jamMelody?.[bank] ?? (oneShot ? assignment(s, bank, pad, true) : null)),
+          ) ?? loops()[bank]?.[pad];
       if (!riff) return;
       if (voices.has(k)) {
         const v = voices.get(k);
@@ -111,14 +130,14 @@ export function jam(
           delete v.endBeat;
           v.player?.resume();
         } else releaseVoice(k);
-        updateLights();
+
         return;
       }
       const token = serial,
         voice = {};
       intendedVoice = voice;
       voices.set(k, voice);
-      updateLights();
+
       const ctx = await context();
       clock = ctx;
       if (token !== serial || voices.get(k) !== voice) return;
@@ -128,7 +147,7 @@ export function jam(
         const src = riff.notes.find((n) => n.instrument !== 'Drums') ?? riff.notes[0];
         if (!src) {
           stopVoice(k);
-          updateLights();
+
           return;
         }
         const base = 12 * Math.floor(src.pitch / 12);
@@ -142,7 +161,7 @@ export function jam(
         audition = { ...riff, bars: 1, channels: 1, notes: [voice.note] };
       }
       const solo = riffSong(s, audition);
-      if (melody) solo.riffs = [audition];
+      solo.riffs = [audition];
       const mix = s.jamMix?.[bank] ?? { volume: 1, octave: 0 };
       const music = await score(solo);
       for (const lane of music.lanes) {
@@ -161,7 +180,6 @@ export function jam(
           if (voices.get(k) === voice) {
             closeHit(voice, beat);
             voices.delete(k);
-            updateLights();
           }
         },
       });
@@ -185,7 +203,7 @@ export function jam(
     } catch (e) {
       if (voices.get(k) !== intendedVoice) return;
       stopVoice(k);
-      updateLights();
+
       onError(e);
     }
   }
@@ -205,16 +223,6 @@ export function jam(
       }
     }
   }
-  function updateLights() {
-    host
-      .querySelectorAll('.jam-pad')
-      .forEach(
-        (b) =>
-          (b.ariaPressed = String(
-            voices.has(b.dataset.key) && !voices.get(b.dataset.key).releasing,
-          )),
-      );
-  }
   function endBreak(bank) {
     if (!breaks.has(bank)) return;
     const key = bank + ':' + breaks.get(bank) + ':fill';
@@ -233,9 +241,10 @@ export function jam(
     const down = new Set();
     const consoleMode = document.body.classList.contains('ps-mode');
     const popup = consoleMode && !document.querySelector('.ps-popup')?.hidden;
-    for (const [i, g] of Array.from(navigator.getGamepads?.() ?? []).entries())
-      if (g && i < 4) {
-        const menuOpen = popup && i === menuBank;
+    for (const g of [Array.from(navigator.getGamepads?.() ?? []).find(Boolean)])
+      if (g) {
+        const i = keyboardSet;
+        const menuOpen = popup;
         const shoulder = g.buttons.slice(4, 8).some((b) => b.pressed);
         for (const [index, property, delta] of [
           [12, 'volume', 0.1],
@@ -243,7 +252,12 @@ export function jam(
           [14, 'octave', -1],
           [15, 'octave', 1],
         ]) {
-          if (menuOpen || !g.buttons[index]?.pressed || (property === 'octave' && !shoulder))
+          if (
+            i >= 4 ||
+            menuOpen ||
+            !g.buttons[index]?.pressed ||
+            (property === 'octave' && !shoulder)
+          )
             continue;
           const k = i + ':adjust' + index;
           down.add(k);
@@ -284,7 +298,7 @@ export function jam(
           }
       }
     for (const bank of breaks.keys())
-      if (!navigator.getGamepads?.()[bank]) {
+      if (bank !== keyboardSet || !Array.from(navigator.getGamepads?.() ?? []).some(Boolean)) {
         endBreak(bank);
       }
     for (const key of momentary)
@@ -292,7 +306,6 @@ export function jam(
         const [i, p] = key.split(':').map(Number);
         releaseVoice(i + ':' + (p >= 4 ? 'break' : '') + (p % 4));
         momentary.delete(key);
-        updateLights();
       }
     gameKeys = down;
     frame = requestAnimationFrame(poll);
@@ -305,81 +318,30 @@ export function jam(
       delete take.pausedAt;
     }
     active = true;
-    const s = song(),
-      banks = node('div', 'jam-banks'),
-      top = node('div', 'panel-title'),
-      record = button(take ? 'Keep performance' : 'Record jam', async (asNew) => {
-        try {
-          if (!take) {
-            clock = await context();
-            const beat = beatGrid(clock).next();
-            take = { start: grid.timeAt(beat), beat, hits: [] };
-            for (const v of voices.values()) beginHit(v);
-            record.textContent = 'Keep performance';
-            return;
-          }
-          for (const v of voices.values()) closeHit(v, v.endBeat);
-          const hits = take.hits;
-          if (hits.length && !commitJam(hits, asNew === true)) {
-            for (const v of voices.values()) beginHit(v);
-            return;
-          }
-          stop();
-          record.textContent = 'Record jam';
-          if (hits.length) return 'saved';
-          render();
-        } catch (e) {
-          onError(e);
+    recordControl = async (asNew) => {
+      try {
+        if (!take) {
+          clock = await context();
+          const beat = beatGrid(clock).next();
+          take = { start: grid.timeAt(beat), beat, hits: [] };
+          for (const v of voices.values()) beginHit(v);
+
+          return;
         }
-      });
-    recordControl = record;
-    top.append(node('h2', '', 'Music jam'), record);
-    for (let bank = 0; bank < 4; bank++) {
-      const part = node('section', 'jam-player');
-      part.style.setProperty('--player', ['#d76866', '#629edc', '#be80db', '#d4ae5b'][bank]);
-      part.append(node('h3', '', 'Player ' + (bank + 1)));
-      const pads = node('div', 'jam-grid'),
-        assignments = node('details', 'jam-assign');
-      assignments.append(node('summary', '', 'Pad assignments'));
-      selected[bank] ??= [];
-      for (let pad = 0; pad < 4; pad++) {
-        const row = node('div', 'jam-row'),
-          choice = node('select'),
-          key = keyBanks[bank][pad];
-        s.riffs.forEach((r) => choice.add(new Option(r.name, r.id)));
-        selected[bank][pad] = s.jam?.[bank]?.[pad];
-        if (!s.riffs.some((r) => r.id === selected[bank][pad]))
-          selected[bank][pad] = s.riffs[(bank * 4 + pad) % s.riffs.length]?.id;
-        choice.value = selected[bank][pad] ?? '';
-        choice.ariaLabel = 'Player ' + (bank + 1) + ' pad ' + key;
-        choice.onchange = () => {
-          stopVoice(bank + ':' + pad);
-          selected[bank][pad] = choice.value;
-          assign(bank, pad, choice.value);
-          btn.querySelector('span').textContent = s.riffs.find((r) => r.id === choice.value)?.name;
-          updateLights();
-        };
-        const btn = button(key.toUpperCase(), () => trigger(bank, pad), 'jam-pad');
-        btn.dataset.key = bank + ':' + pad;
-        btn.ariaLabel = 'Trigger ' + key;
-        btn.append(node('span', '', s.riffs.find((r) => r.id === choice.value)?.name ?? 'Empty'));
-        pads.append(btn);
-        row.append(node('b', '', key.toUpperCase()), choice);
-        assignments.append(row);
+        for (const v of voices.values()) closeHit(v, v.endBeat);
+        const hits = take.hits;
+        if (hits.length && !commitJam(hits, asNew === true)) {
+          for (const v of voices.values()) beginHit(v);
+          return;
+        }
+        stop();
+
+        if (hits.length) return 'saved';
+        render();
+      } catch (e) {
+        onError(e);
       }
-      part.append(pads, assignments);
-      banks.append(part);
-    }
-    host.replaceChildren(
-      top,
-      banks,
-      node(
-        'p',
-        'hint',
-        'Press a pad or its key to toggle a looping riff. Each connected controller uses its four face buttons.',
-      ),
-    );
-    updateLights();
+    };
     poll();
   }
   document.addEventListener('keydown', (e) => {
@@ -392,31 +354,46 @@ export function jam(
       e.target.closest('input,select,textarea')
     )
       return;
-    for (const [i, keys] of keyBanks.entries()) {
-      const p = keys.indexOf(e.key.toLowerCase());
-      if (
-        p >= 0 &&
-        (document.querySelector('.ps-popup')?.hidden !== false ||
-          !document.body.classList.contains('ps-mode'))
-      ) {
-        e.preventDefault();
-        trigger(i, p);
-        return;
-      }
+    if (
+      document.querySelector('.ps-popup:not([hidden]), dialog[open]') ||
+      e.isComposing ||
+      e.target.isContentEditable
+    )
+      return;
+    const k = e.key.toLowerCase();
+    if (k === '[' || k === ']') {
+      e.preventDefault();
+      const count = loops().length;
+      keyboardSet = (keyboardSet + count + (k === ']' ? 1 : -1)) % count;
+      return;
+    }
+    const pad = 'qwer'.indexOf(k);
+    if (k.length === 1 && pad >= 0) {
+      e.preventDefault();
+      trigger(keyboardSet, pad);
     }
   });
   return {
     render,
+    sets: loops,
+    activePads: () => voices.keys(),
+    releaseLoops() {
+      for (const key of voices.keys()) releaseVoice(key);
+    },
+    keyboardSet: () => keyboardSet,
+    selectSet(bank) {
+      if (loops()[bank]) keyboardSet = bank;
+    },
     nextBeatTime(ctx) {
       const timing = beatGrid(ctx);
       return timing.timeAt(timing.next());
     },
     phase: () => (grid && clock ? ((grid.beatAt(clock.currentTime) % 1) + 1) % 1 : 0),
     beat: () => (grid && clock ? Math.max(0, Math.floor(grid.beatAt(clock.currentTime))) % 4 : -1),
-    menuBank: (bank) => (menuBank = bank),
+
     stop,
     trigger,
-    record: (asNew = false) => recordControl?.onclick(asNew),
+    record: (asNew = false) => recordControl?.(asNew),
     pause,
     setPlayerMix,
     discard: () => {

@@ -6,8 +6,14 @@ export function pianoDeck(host, ui) {
   const s = ui.s,
     riff = ui.riff();
   if (!riff) return control(row(host), 'Create riff', ui.createRiff);
-  const part = group(host, riff.name, 'piano-module'),
-    channels = row(part);
+  let part = host.querySelector('.piano-module');
+  const existingShell = part?.querySelector('.keyboard-shell');
+  if (part) {
+    part.querySelector('h3').textContent = riff.name;
+    for (const child of [...part.querySelectorAll(':scope > .work-row')]) child.remove();
+    for (const rack of host.querySelectorAll('.parameter-rack,.envelope-rack')) rack.remove();
+  } else part = group(host, riff.name, 'piano-module');
+  const channels = row(part);
   const channelBank = element('div', 'riff-channel-bank');
   channelBank.ariaLabel = 'Riff channels';
   for (let i = 0; i < (riff.channels ?? 1); i++)
@@ -24,18 +30,24 @@ export function pianoDeck(host, ui) {
   const nav = row(part);
   for (let i = 0; i < riff.bars; i++)
     control(nav, 'Bar ' + (i + 1), () => ui.riffPage(i), 'Riff bar ' + (i + 1), i === s.riffBar);
-  const shell = element('div', 'keyboard-shell');
+  const shell = existingShell ?? element('div', 'keyboard-shell');
   const octaves = element('div', 'octave-rail');
   octaves.ariaLabel = 'Octave bank';
   for (let i = 10; i >= 0; i--) {
     const key = control(octaves, String(i), () => ui.octave(i), 'Show octave ' + i, i === s.oct);
     key.style.setProperty('--oct-hue', String(95 + i * 15));
   }
-  const scroll = element('div', 'work-grid-scroll'),
+  const scroll = shell.querySelector('.work-grid-scroll') ?? element('div', 'work-grid-scroll'),
     grid = element('div', 'work-roll');
-  shell.append(channelBank, octaves, scroll);
-  part.append(shell, nav, channels);
-  scroll.append(grid);
+  if (existingShell) {
+    for (const old of shell.querySelectorAll('.riff-channel-bank,.octave-rail')) old.remove();
+    shell.prepend(channelBank, octaves);
+  } else {
+    shell.append(channelBank, octaves, scroll);
+    part.append(shell);
+  }
+  part.append(nav, channels);
+  scroll.replaceChildren(grid);
   const steps = riff.bars * 16;
   grid.style.setProperty('--steps', steps);
   if (s.noteWidth) grid.style.setProperty('--note-width', s.noteWidth + 'px');
@@ -226,7 +238,7 @@ export function pianoDeck(host, ui) {
     grid.style.setProperty('--note-width', s.noteWidth + 'px');
     scroll.scrollLeft = step * width() - at + 44;
   }
-  scroll.addEventListener(
+  grid.addEventListener(
     'wheel',
     (e) => {
       if (!e.ctrlKey) return;
@@ -235,7 +247,7 @@ export function pianoDeck(host, ui) {
     },
     { passive: false },
   );
-  scroll.addEventListener(
+  grid.addEventListener(
     'touchstart',
     (e) => {
       if (e.touches.length !== 2) return;
@@ -252,7 +264,7 @@ export function pianoDeck(host, ui) {
     },
     { passive: false },
   );
-  scroll.addEventListener(
+  grid.addEventListener(
     'touchmove',
     (e) => {
       if (!pinch || e.touches.length !== 2) return;
@@ -264,7 +276,7 @@ export function pianoDeck(host, ui) {
     { passive: false },
   );
   for (const event of ['touchend', 'touchcancel'])
-    scroll.addEventListener(event, () => {
+    grid.addEventListener(event, () => {
       pinch = null;
     });
   const params = row(group(host, 'Note controls', 'parameter-rack'));

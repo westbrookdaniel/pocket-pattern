@@ -844,8 +844,37 @@ window.addEventListener('beforeunload', (e) => {
 });
 render();
 
+let reviewedTake,
+  pastAdjustments = [],
+  futureAdjustments = [];
+function updateReview(action, arg) {
+  if (!pending || mode !== 'review') return;
+  if (reviewedTake !== pending) {
+    reviewedTake = pending;
+    pastAdjustments = [];
+    futureAdjustments = [];
+  }
+  const before = { bpm: pending.bpm, offset: pending.offset };
+  if (action === 'undo' || action === 'redo') {
+    const from = action === 'undo' ? pastAdjustments : futureAdjustments;
+    if (!from.length) return;
+    (action === 'undo' ? futureAdjustments : pastAdjustments).push(before);
+    stop();
+    Object.assign(pending, from.pop());
+    render();
+  } else {
+    actions[action](arg);
+    if (before.bpm !== pending.bpm || before.offset !== pending.offset) {
+      pastAdjustments.push(before);
+      futureAdjustments = [];
+    }
+  }
+}
 startStudio({
   punch({ name, bpm, bars, instrument, bar, count, prepareAudio, stepAt, onKeep, onDiscard }) {
+    reviewedTake = null;
+    pastAdjustments = [];
+    futureAdjustments = [];
     const previous = library.current;
     const previousTrack = track;
     changePattern(() => {
@@ -878,6 +907,8 @@ startStudio({
       mode,
       bpm: pending?.bpm ?? pattern.bpm,
       guessing: !pattern.bpm,
+      canUndo: mode === 'review' && reviewedTake === pending && pastAdjustments.length > 0,
+      canRedo: mode === 'review' && reviewedTake === pending && futureAdjustments.length > 0,
       raw: playing === 'raw',
       countdown:
         mode === 'recording' && guideStart !== null && now < guideStart
@@ -899,7 +930,13 @@ startStudio({
       error: $('message').textContent,
     };
   },
-  takeActions: { ...actions, hear: () => hear().catch(fail) },
+  takeActions: {
+    ...actions,
+    ...Object.fromEntries(
+      ['bpm', 'nudge', 'earlier', 'undo', 'redo'].map((k) => [k, (arg) => updateReview(k, arg)]),
+    ),
+    hear: () => hear().catch(fail),
+  },
   busy: () => !['idle', 'review'].includes(mode),
   stop: () => {
     stop();

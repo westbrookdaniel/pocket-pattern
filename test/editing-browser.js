@@ -1,3 +1,4 @@
+import { click as command } from './console-nav.js';
 import assert from 'node:assert/strict';
 
 export async function checkEditing(page) {
@@ -30,7 +31,7 @@ export async function checkEditing(page) {
   await page.keyboard.type('pan');
   await page.keyboard.press('Enter');
   assert.equal(await param.inputValue(), 'pan');
-  await button('Song track').click();
+  await command(page, 'Song track');
   await button('Return to start').hover();
   await page.getByRole('tooltip').waitFor();
   assert.match(await page.getByRole('tooltip').innerText(), /bar one/);
@@ -47,7 +48,7 @@ export async function checkEditing(page) {
   await cmd('v');
   let song = await data();
   const copy = song.lanes[7].clips.find((c) => c.bar === 0);
-  assert.notEqual(copy.riff, original.riff);
+  assert.equal(copy.riff, original.riff);
   assert.deepEqual(
     song.riffs.find((r) => r.id === copy.riff).notes,
     before.riffs.find((r) => r.id === original.riff).notes,
@@ -58,11 +59,13 @@ export async function checkEditing(page) {
   await at(8, 1).dragTo(at(8, 3));
   song = await data();
   const drawn = song.lanes[7].clips.find((c) => c.bar === 0);
-  assert.equal(song.riffs.find((r) => r.id === drawn.riff).bars, 3);
+  assert.equal(drawn.riff, original.riff);
+  assert.ok(song.lanes[7].clips.some((c) => c.bar === 2 && c.riff === drawn.riff));
   await button('Pointer').click();
-  await at(8, 1).click();
+  await at(8, 3).click();
   await cmd('d');
-  assert.ok((await data()).lanes[7].clips.some((c) => c.bar === 3));
+  assert.ok((await data()).lanes[7].clips.some((c) => c.bar === 4));
+  await at(8, 3).click({ modifiers: ['Shift'] });
   await at(8, 1).click({ modifiers: ['Shift'] });
   await cmd('x');
   assert.equal((await data()).lanes[7].clips.length, before.lanes[7]?.clips.length ?? 0);
@@ -144,7 +147,7 @@ export async function checkEditing(page) {
   await cmd('z');
   await cmd('z');
   await cmd('z');
-  await button('Song track').click();
+  await command(page, 'Song track');
   await page.reload();
   assert.ok((await data()).lanes[7].clips.some((c) => c.bar === 0));
 }

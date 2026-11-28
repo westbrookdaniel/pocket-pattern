@@ -21,6 +21,7 @@ export function editStrip(actions) {
   key('Clear', actions.clearRange, 'Clear selected cells');
   key('Finish take', () => actions.takeAction('finish'));
   key('Keep take', () => actions.takeAction('accept'));
+  key('Keep & record next', () => actions.takeAction('acceptNext'));
   key('Discard', () => actions.takeAction('cancel'));
   key('Hear pulse', () => actions.takeAction('hear'));
   key('Beat 1 ←', () => actions.takeAction('nudge', -1));
@@ -45,7 +46,7 @@ export function editStrip(actions) {
         else if (el.closest('.song-labels') && +el.dataset.lane < 24)
           action = 'Click to arm channel ' + (+el.dataset.lane + 1);
         else if (el.classList.contains('repeat-bar') && state.tool === 'Pointer')
-          action = 'Repeat the preceding bar';
+          action = 'Repeat the whole linked riff';
         else if (el.classList.contains('note-end'))
           action = 'Drag the right edge to change note length';
         else if (
@@ -89,7 +90,14 @@ export function editStrip(actions) {
         enabled.add('Discard');
         if (take.mode === 'recording') enabled.add('Finish take');
         if (take.mode === 'review') {
-          for (const k of ['Keep take', 'Hear pulse', 'Beat 1 ←', 'Beat 1 →', 'Shift earlier'])
+          for (const k of [
+            'Keep take',
+            'Keep & record next',
+            'Hear pulse',
+            'Beat 1 ←',
+            'Beat 1 →',
+            'Shift earlier',
+          ])
             enabled.add(k);
           if (take.guessing) {
             enabled.add('½ tempo');
@@ -99,7 +107,7 @@ export function editStrip(actions) {
       } else if (song) {
         hint =
           s.tool === 'Pencil'
-            ? 'Draw · ' + (detail || 'Choose a riff')
+            ? 'Draw · ' + (s.brushName || 'Choose a riff')
             : 'Pointer · drag to move · Alt-drag to copy';
         if (s.cellRange)
           hint =
@@ -120,7 +128,10 @@ export function editStrip(actions) {
               ? 'Draw notes'
               : 'Move notes · drag edge to resize · Alt-drag to copy') +
             ' · ' +
-            s.inst;
+            s.inst +
+            ' · ' +
+            s.linkCount +
+            (s.linkCount === 1 ? ' use' : ' uses');
         if (s.clipboardLabel) hint += ' · ' + s.clipboardLabel;
       }
       if (!hint)
@@ -129,7 +140,7 @@ export function editStrip(actions) {
           Samples: panel
             ? 'Set sample points and process audio'
             : 'Select the waveform · drag to mark a range',
-          Jam: 'Launch a pad · sounds enter on the next beat',
+          Jam: 'Click a loop · [ ] change keyboard set · loops launch on the next beat',
           Video: panel ? 'Choose a scene to edit' : 'Click a bar to place a video cue',
           Mixer: 'Select a channel · drag to set levels',
           Envelope: 'Click to add or move an envelope point',

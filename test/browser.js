@@ -1,3 +1,4 @@
+import { checkRiffWorkflow } from './riff-workflow-browser.js';
 import { checkSongTake } from './song-take-browser.js';
 import { checkEditing } from './editing-browser.js';
 import { navigate, switchSong } from './console-nav.js';
@@ -202,6 +203,7 @@ try {
     assert.deepEqual(await saved(), copied);
   });
   await session(root + 'src/audio/example.wav', checkSongTake, true);
+  await session(wav, checkRiffWorkflow, true);
   await session(wav, checkSongLayout, true);
   await session(wav, checkEditing, true);
   await session(wav, checkConsole, true);

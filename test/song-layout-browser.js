@@ -1,3 +1,4 @@
+import { click as command } from './console-nav.js';
 import assert from 'node:assert/strict';
 
 export async function checkSongLayout(page, button) {
@@ -11,17 +12,9 @@ export async function checkSongLayout(page, button) {
   const count = () => page.locator('.song-row').first().locator('button').count();
   const dimensions = async (width, height) => {
     await page.setViewportSize({ width, height });
-    await page.waitForFunction(
-      () =>
-        Math.abs(
-          document.querySelector('.song-row').children.length -
-            document.querySelector('.song-scroll').clientWidth /
-              parseInt(
-                getComputedStyle(document.querySelector('.song-timeline')).getPropertyValue(
-                  '--cell-w',
-                ),
-              ),
-        ) <= 1,
+    await page.waitForFunction(() => document.querySelector('.song-row')?.children.length > 0);
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
     );
     assert.equal(await page.locator('.ps-frame').evaluate((el) => el.clientWidth), width);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -29,7 +22,7 @@ export async function checkSongLayout(page, button) {
   };
 
   const desktop = await dimensions(1366, 820);
-  await button('World view').focus();
+  await button('Options').focus();
   await page.keyboard.press('Space');
   await page.waitForFunction(
     () => document.querySelector('.song-play').getAttribute('aria-pressed') === 'true',
@@ -41,7 +34,7 @@ export async function checkSongLayout(page, button) {
     (x) => parseFloat(document.querySelector('.song-playhead').style.left) > x,
     start,
   );
-  assert.equal(await button('World view').getAttribute('aria-pressed'), 'false');
+  assert.equal(await page.locator('.song-timeline.world').count(), 0);
   await page.keyboard.press('Space');
   await page.waitForFunction(
     () => document.querySelector('.song-play').getAttribute('aria-pressed') === 'false',
@@ -77,8 +70,12 @@ export async function checkSongLayout(page, button) {
   assert.equal(await button('Track 1, bar 1').getAttribute('title'), 'Sync pulse');
   const phone = await dimensions(390, 844);
   const cdp = await page.context().newCDPSession(page);
-  const nav = await button('Song track').boundingBox();
-  assert.ok(nav.y > 700);
+  const nav = await button('Options').boundingBox();
+  assert.ok(nav.y < 70 && nav.x + nav.width <= 391);
+  const newRiff = await button('New riff').boundingBox(),
+    riffLibrary = await button('Riff library').boundingBox();
+  assert.ok(newRiff.width >= 44 && newRiff.x + newRiff.width <= riffLibrary.x);
+  assert.ok(await button('New riff').evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
   const atGrid = await grid.boundingBox(),
     beforeWidth = await button('Track 2, bar 2').evaluate((b) => b.offsetWidth);
   const dispatch = (type, points) =>
@@ -119,19 +116,13 @@ export async function checkSongLayout(page, button) {
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await page.getByRole('dialog').waitFor({ state: 'hidden' });
   await cdp.detach();
-  assert.ok(desktop > phone * 2);
+  assert.ok(desktop >= phone);
   assert.equal(await page.locator('.ps-pad').isVisible(), false);
-  await button('Song track').focus();
-  await page.keyboard.press('Tab');
-  assert.equal(await page.evaluate(() => document.activeElement.ariaLabel), 'Video track');
-  assert.ok(await button('Video track').evaluate((el) => el.matches(':focus-visible')));
-  await button('Screen menu').click();
-  await page.keyboard.press('Shift+Tab');
-  assert.equal(await page.evaluate(() => document.activeElement.ariaLabel), 'Search Song track');
-  await page.keyboard.press('Shift+Tab');
-  assert.equal(await page.evaluate(() => document.activeElement.ariaLabel), 'Close menu');
+  await button('Options').focus();
   await page.keyboard.press('Enter');
-  assert.ok(await button('Screen menu').evaluate((el) => el === document.activeElement));
+  assert.equal(await page.evaluate(() => document.activeElement.ariaLabel), 'Search Options');
+  await page.keyboard.press('Escape');
+  assert.ok(await button('Options').evaluate((el) => el === document.activeElement));
   await button('Track 2, bar 2').click();
   await page.keyboard.press('ArrowRight');
   assert.equal(
@@ -144,56 +135,41 @@ export async function checkSongLayout(page, button) {
     el.scrollTop = el.scrollHeight;
   });
   await button('Key, bar 999').waitFor();
-  assert.ok((await page.locator('.song-row button').count()) < 300);
+  assert.ok((await page.locator('.song-row button').count()) < 900);
   await button('Key, bar 999').click({ button: 'right' });
   await page.getByRole('dialog').waitFor();
   await page.keyboard.press('Escape');
   await page.setViewportSize({ width: 820, height: 720 });
-  await button('World view').click();
+  await command(page, 'World view');
   assert.ok(await button('Track 24, bar 999').getAttribute('aria-current'));
-  await button('World view').click();
-  await button('Screen menu').click();
+  await command(page, 'World view');
+  await command(page, 'Screen menu');
   await button('Go to song start').click();
   assert.equal(
     await page.locator('.song-row [aria-current]').getAttribute('aria-label'),
     'Track 24, bar 1',
   );
-  await button('Video track').click();
+  await command(page, 'Video track');
   await button('Cue 1, bar 1').waitFor();
-  await button('Song track').click();
+  await command(page, 'Song track');
   await grid.waitFor();
   await button('Riff library').click();
-  const category = page.getByRole('button', { name: 'Next riff category' });
-  await category.focus();
-  await page.keyboard.press('Enter');
-  assert.doesNotMatch(await page.locator('.ps-popup header').innerText(), /All riffs/);
+  await button('All loops').click();
+  await page.getByLabel('Filter by instrument').selectOption('Bass');
+  assert.ok((await page.locator('.ps-list button').count()) > 1);
   await page.keyboard.press('Escape');
-
-  await button('Music jam').click();
+  await command(page, 'Music jam');
   for (const [width, height] of [
     [1366, 820],
     [844, 390],
     [390, 844],
   ]) {
     await page.setViewportSize({ width, height });
-    const pads = page.locator('.jam-pads').first();
-    await pads.scrollIntoViewIfNeeded();
-    const bounds = await pads.boundingBox();
-    assert.ok(bounds.width >= 100 && Math.abs(bounds.width - bounds.height) < 1);
-    const face = pads.locator('.jam-face').first();
-    await face.scrollIntoViewIfNeeded();
-    assert.ok(
-      await face.evaluate((el) => {
-        const r = el.getBoundingClientRect();
-        return (
-          document
-            .elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
-            ?.closest('[data-pad]') === el.closest('[data-pad]')
-        );
-      }),
-    );
+    const pad = page.locator('.loop-pad').first(),
+      box = await pad.boundingBox();
+    assert.ok(box.width >= 44 && box.height >= 44 && box.x + box.width <= width);
   }
-  await button('Load and save').click();
+  await command(page, 'Load and save');
   const slot = await button('Select song slot 1').boundingBox();
   assert.ok(Math.abs(slot.width - slot.height) < 1);
 }

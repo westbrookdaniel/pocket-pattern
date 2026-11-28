@@ -54,7 +54,7 @@ export function writePerformance(song, hits) {
         name: 'Jam ' + (bank + 1) + ' · ' + (b + 1),
         bars,
         notes: part,
-        color: bank,
+        color: bank % 6,
       };
       song.riffs.push(r);
       placeClip(song, lane.id, r.id, b);

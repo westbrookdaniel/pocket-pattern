@@ -1,3 +1,4 @@
+import { jamLauncher } from './jam-launcher.js';
 import { paintWave } from '../samples/wave.js';
 import { curves } from '../audio/expression.js';
 import { defaultPoints } from './envelopes.js';
@@ -69,119 +70,6 @@ function files(host, ui) {
   control(actions, 'Open file', ui.importFile, 'Open project file');
   control(actions, 'Save file', ui.exportFile, 'Save project file');
   control(actions, 'File actions', ui.files);
-}
-function jam(host, ui) {
-  const keys = ['1234', 'qwer', 'asdf', 'zxcv'];
-  const banks = element('div', 'work-banks');
-  const players = element('nav', 'jam-players');
-  players.ariaLabel = 'Jam players';
-  let player = ui.s.jamPlayer;
-  const keysForPlayers = [];
-  function choose(bank) {
-    ui.s.jamPlayer = player = bank;
-    banks.dataset.player = bank;
-    keysForPlayers.forEach((b, i) => (b.ariaPressed = String(i === bank)));
-  }
-  for (let i = 0; i < 4; i++)
-    keysForPlayers.push(
-      control(players, String(i + 1), () => choose(i), 'Show player ' + (i + 1), i === player),
-    );
-  choose(player);
-  banks.append(players);
-  const clock = element('div', 'jam-clock');
-  clock.ariaLabel = 'Jam beat clock';
-  clock.append(element('strong', '', ui.song.bpm + ' BPM'), element('span', '', 'Beat sync'));
-  for (let i = 0; i < 4; i++) clock.append(element('i'));
-  const elapsed = element('time', '', ui.jam.elapsed());
-  elapsed.ariaLabel = 'Jam elapsed time';
-  clock.append(elapsed);
-  banks.append(clock);
-  host.append(banks);
-  keys.forEach((set, bank) => {
-    const section = group(banks, 'Player ' + (bank + 1), 'work-player bank-' + bank);
-    const soundReadout = element('span', 'jam-sound');
-    section.querySelector('h3').append(soundReadout);
-    const pads = row(section);
-    pads.classList.add('jam-pads');
-    const callout = element('strong', 'jam-go', 'GO!');
-    callout.ariaHidden = 'true';
-    callout.hidden = true;
-    section.append(callout);
-    [...set].forEach((key, i) => {
-      const sound =
-        ui.song.riffs.find((r) => r.id === ui.song.jam?.[bank]?.[i]) ??
-        ui.song.riffs[(bank * 4 + i) % ui.song.riffs.length];
-      const b = control(
-        pads,
-        key.toUpperCase(),
-        () => ui.jam.trigger(bank, i),
-        'Player ' + (bank + 1) + ' pad ' + key,
-      );
-      const face = element('i', 'jam-face');
-      face.ariaHidden = 'true';
-      b.prepend(face);
-      b.dataset.sound =
-        ui.song.riffs.find((r) => r.id === ui.song.jamMelody?.[bank])?.name ??
-        sound?.name ??
-        'Empty';
-      b.ariaDescription = b.dataset.sound;
-      const showSound = () => {
-        soundReadout.textContent = b.dataset.sound;
-      };
-      b.addEventListener('pointerenter', showSound);
-      b.addEventListener('focus', showSound);
-      // Each player owns a quarter circle. The clipped button is also the hit target.
-      const point = (angle, radius) => {
-        const x = radius * Math.cos(angle),
-          y = radius * Math.sin(angle);
-        return [bank % 2 ? x : 100 - x, bank < 2 ? 100 - y : y];
-      };
-      const arc = (j, radius) => point((Math.PI * (i + (j + 0.05) / 10.1)) / 8, radius);
-      const polygon = [
-        ...Array.from({ length: 11 }, (_, j) => arc(j, 99)),
-        ...Array.from({ length: 11 }, (_, j) => arc(10 - j, 42)),
-      ];
-      const xs = polygon.map((p) => p[0]),
-        ys = polygon.map((p) => p[1]);
-      const left = Math.min(...xs),
-        top = Math.min(...ys),
-        width = Math.max(...xs) - left,
-        height = Math.max(...ys) - top;
-      Object.assign(b.style, {
-        left: left + '%',
-        top: top + '%',
-        width: width + '%',
-        height: height + '%',
-      });
-      b.style.setProperty(
-        '--sector',
-        'polygon(' +
-          polygon
-            .map(([x, y]) => ((x - left) * 100) / width + '% ' + ((y - top) * 100) / height + '%')
-            .join(',') +
-          ')',
-      );
-      const [x, y] = point((Math.PI * (i + 0.5)) / 8, 73);
-      b.style.setProperty('--face-x', ((x - left) * 100) / width + '%');
-      b.style.setProperty('--face-y', ((y - top) * 100) / height + '%');
-      const caption = element('span', 'jam-pad-caption');
-      caption.append(...b.childNodes);
-      b.append(caption);
-      b.dataset.bank = bank;
-      b.dataset.pad = i;
-    });
-    const breaks = row(section);
-    breaks.classList.add('jam-shoulders');
-    ['L1', 'R1', 'L2', 'R2'].forEach((key, i) =>
-      control(
-        breaks,
-        key,
-        () => ui.jam.break(bank, i),
-        'Player ' + (bank + 1) + ' break ' + (i + 1),
-      ),
-    );
-    control(breaks, 'Assign', () => ui.assignments(bank), 'Player ' + (bank + 1) + ' assignments');
-  });
 }
 function cd(host, ui) {
   const deck = group(host, 'Source deck'),
@@ -368,7 +256,7 @@ function video(host, ui) {
   preview.append(display);
 }
 export function workDeck(host, ui) {
-  let previousSong, previousKey, previousSample;
+  let previousSong, previousKey, previousSample, refreshJam;
   return (page, pos) => {
     const s = ui.s,
       snap = page === 'Samples' ? ui.sample.snapshot() : null;
@@ -421,12 +309,15 @@ export function workDeck(host, ui) {
         previousKey?.split('|')[0] === page
           ? host.querySelector('.work-grid-scroll')?.scrollLeft
           : 0;
-      host.replaceChildren();
+      if (page !== 'Riff' || !ui.riff() || !host.querySelector('.piano-module'))
+        host.replaceChildren();
       ({
         Riff: pianoDeck,
         Envelope: envelope,
         Video: video,
-        Jam: jam,
+        Jam: (host, ui) => {
+          refreshJam = jamLauncher(host, ui);
+        },
         CD: cd,
         Files: files,
         Samples: samples,
@@ -444,26 +335,7 @@ export function workDeck(host, ui) {
           .find((b) => b.ariaLabel === active)
           ?.focus({ preventScroll: true });
     }
-    if (page === 'Jam') {
-      const time = host.querySelector('.jam-clock time');
-      const elapsed = ui.jam.elapsed();
-      if (time.textContent !== elapsed) time.textContent = elapsed;
-      const beat = ui.jam.beat();
-      host.dataset.downbeat = String(beat === 0);
-      host.style.setProperty('--jam-phase', ui.jam.phase() * 100 + '%');
-      host
-        .querySelectorAll('.jam-clock i')
-        .forEach((el, i) => el.classList.toggle('lit', beat === i));
-      host.querySelectorAll('[data-pad]').forEach((b) => {
-        const state = ui.jam.padState(+b.dataset.bank, +b.dataset.pad);
-        b.ariaPressed = String(state === 'queued' || state === 'playing');
-        if (b.dataset.state !== state && state === 'playing')
-          b.closest('.work-player').querySelector('.jam-sound').textContent = b.dataset.sound;
-        if (b.dataset.state !== state) b.dataset.state = state;
-      });
-      for (const bank of host.querySelectorAll('.work-player'))
-        bank.querySelector('.jam-go').hidden = !bank.querySelector('[data-state="playing"]');
-    }
+    if (page === 'Jam') refreshJam();
     if (page === 'CD') {
       const cd = ui.cd,
         t = cd.player.currentTime,

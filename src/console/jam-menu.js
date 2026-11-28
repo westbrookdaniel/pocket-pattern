@@ -1,24 +1,24 @@
+import { libraryRows, importPicked } from '../studio/riff-catalog.js';
 import { applyJamTemplate, playerTemplate } from '../studio/jam-templates.js';
 export function jamMenu({ api, s, edit, menu, model, value, form, run }) {
   function assignments(bank) {
-    api.jam.menuBank(bank);
     s.jamMenuBank = bank;
     const mode = (id) => {
       edit('jam melody mode', (p) => {
         p.jamMelody ??= Array(4).fill(null);
-        p.jamMelody[bank] = id;
+        p.jamMelody[bank] = id ? importPicked(p, id).id : null;
       });
       api.jam.render();
     };
     menu(
-      'Player ' + (bank + 1) + ' buttons',
+      'Set ' + (bank + 1) + ' assignments',
       [
         ...Array.from({ length: 4 }, (_, pad) => [
           'Button ' + (pad + 1),
           () =>
             menu(
               'Change button sound',
-              model().riffs.map((r) => [r.name, () => api.assign(bank, pad, r.id)]),
+              libraryRows(model(), true).map((r) => [r.name, () => api.assign(bank, pad, r)]),
             ),
         ]),
         [
@@ -26,9 +26,9 @@ export function jamMenu({ api, s, edit, menu, model, value, form, run }) {
           () =>
             menu(
               'Melody instrument',
-              model()
-                .riffs.filter((r) => r.notes.length)
-                .map((r) => [r.name, () => mode(r.id)]),
+              libraryRows(model(), true)
+                .filter((r) => r.notes.length)
+                .map((r) => [r.name, () => mode(r)]),
             ),
         ],
         ['Riff mode', () => mode(null)],
@@ -37,21 +37,21 @@ export function jamMenu({ api, s, edit, menu, model, value, form, run }) {
           () =>
             menu(
               'Choose break',
-              model().riffs.map((r) => [
+              libraryRows(model(), true).map((r) => [
                 r.name,
                 () =>
                   edit('assign break', (p) => {
                     p.jamBreaks ??= Array.from({ length: 4 }, () => Array(4).fill(null));
-                    p.jamBreaks[bank][i] = r.id;
+                    p.jamBreaks[bank][i] = importPicked(p, r).id;
                   }),
               ]),
             ),
         ]),
         [
-          'Player volume',
+          'Set volume',
           () =>
             value(
-              'Player volume',
+              'Set volume',
               'Volume %',
               Math.round(100 * (model().jamMix?.[bank]?.volume ?? 1)),
               0,
@@ -61,27 +61,27 @@ export function jamMenu({ api, s, edit, menu, model, value, form, run }) {
             ),
         ],
         [
-          'Player octave',
+          'Set octave',
           () =>
-            value('Player octave', 'Octave', model().jamMix?.[bank]?.octave ?? 0, -3, 3, 1, (v) =>
+            value('Set octave', 'Octave', model().jamMix?.[bank]?.octave ?? 0, -3, 3, 1, (v) =>
               api.jam.setPlayerMix(bank, { octave: v }),
             ),
         ],
         [
-          'Save player template',
+          'Save set template',
           () =>
             form(
-              'Save player template',
+              'Save set template',
               [
                 {
                   label: 'Template name',
                   type: 'text',
-                  value: 'Player ' + (bank + 1),
+                  value: 'Set ' + (bank + 1),
                   maxLength: 100,
                 },
               ],
               run(([name]) =>
-                edit('save player template', (p) =>
+                edit('save set template', (p) =>
                   (p.jamTemplates ??= []).push(playerTemplate(p, bank, name)),
                 ),
               ),
@@ -90,14 +90,14 @@ export function jamMenu({ api, s, edit, menu, model, value, form, run }) {
         ...(model().jamTemplates?.length
           ? [
               [
-                'Load player template',
+                'Load set template',
                 () =>
                   menu(
-                    'Player templates',
+                    'Set templates',
                     model().jamTemplates.map((t) => [
                       t.name,
                       () => {
-                        if (edit('load player template', (p) => applyJamTemplate(p, t, bank))) {
+                        if (edit('load set template', (p) => applyJamTemplate(p, t, bank))) {
                           api.jam.setPlayerMix(bank, { volume: t.volume, octave: t.octave });
                           api.jam.render();
                         }
@@ -109,7 +109,7 @@ export function jamMenu({ api, s, edit, menu, model, value, form, run }) {
           : []),
         ['Exchange template', () => api.exchange()],
       ],
-      { layout: 'controller' },
+      {},
     );
   }
   return assignments;

@@ -149,6 +149,7 @@ export function surface() {
     popup.append(btn);
   }
   function close() {
+    menu?.onClose?.();
     menuObserver?.disconnect();
     menuObserver = null;
     menu = null;
@@ -170,7 +171,21 @@ export function surface() {
   function open(
     title,
     items,
-    { index = 0, side, audition, back, dragRiff, category, layout, headings } = {},
+    {
+      index = 0,
+      side,
+      audition,
+      back,
+      dragRiff,
+      category,
+      layout,
+      headings,
+      toolbar,
+      onHighlight,
+      onClose,
+      query,
+      onQuery,
+    } = {},
   ) {
     beginPopup();
     if (layout) popup.dataset.layout = layout;
@@ -178,6 +193,7 @@ export function surface() {
     const h = document.createElement('header');
     if (songRoot) lettering(h, title);
     else h.textContent = title;
+    if (toolbar) h.append(toolbar);
     if (category) {
       const caption = document.createElement('small');
       const arrow = (direction) => {
@@ -222,7 +238,10 @@ export function surface() {
         action();
       };
       b.onfocus = () => {
-        if (menu) menu.index = menu.rows.indexOf(b);
+        if (menu) {
+          menu.index = menu.rows.indexOf(b);
+          onHighlight?.(i);
+        }
       };
       return b;
     });
@@ -287,6 +306,7 @@ export function surface() {
       side,
       back,
       search,
+      onClose,
       audition:
         audition &&
         ((i) => {
@@ -295,6 +315,7 @@ export function surface() {
     };
     const fold = (v) => v.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
     search.oninput = () => {
+      onQuery?.(search.value);
       const query = fold(search.value).trim();
       popup.toggleAttribute('data-filtered', !!query);
       const words = query.split(/\s+/);
@@ -323,6 +344,7 @@ export function surface() {
       list.dispatchEvent(new Event('scroll'));
     };
     function highlight() {
+      if (document.activeElement === search) onHighlight?.(rows.indexOf(menu.rows[menu.index]));
       for (const b of rows)
         b.classList.toggle(
           'search-match',
@@ -351,7 +373,11 @@ export function surface() {
       return true;
     };
     positionPopup();
-    focus(index);
+    if (query) {
+      search.value = query;
+      search.oninput();
+      search.focus();
+    } else focus(index);
   }
   function focus(index) {
     if (!menu?.rows.length) return;

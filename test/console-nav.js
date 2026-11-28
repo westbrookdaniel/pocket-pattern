@@ -1,4 +1,24 @@
-export const click = (page, name) => page.getByRole('button', { name, exact: true }).click();
+const secondary = new Set([
+  'Song track',
+  'Music jam',
+  'Jam menu',
+  'Load and save',
+  'Screen menu',
+  'Video track',
+  'CD player',
+  'World view',
+  'Set author',
+  'Edit sample',
+  'Sample editor',
+  'Riff editor',
+  'File actions',
+]);
+export async function click(page, name) {
+  const key = page.getByRole('button', { name, exact: true });
+  if (secondary.has(name) && !(await key.first().isVisible()))
+    await page.getByRole('button', { name: 'Options', exact: true }).click();
+  await key.click();
+}
 export async function fileCommand(page, name) {
   if (
     !(await page.getByRole('button', { name: 'Select song slot 1', exact: true }).isVisible()) &&

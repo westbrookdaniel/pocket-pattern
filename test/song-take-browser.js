@@ -1,6 +1,7 @@
+import { click as command } from './console-nav.js';
 import assert from 'node:assert/strict';
 export async function checkSongTake(page, button, capture = async () => {}) {
-  const click = (name) => button(name).click();
+  const click = (name) => command(page, name);
   const saved = () =>
     page.evaluate(async () => {
       await navigator.locks.request('pocket-studio.library.v1', () => {});
@@ -101,16 +102,26 @@ export async function checkSongTake(page, button, capture = async () => {}) {
   );
   await page.keyboard.press('Control+z');
   assert.equal((await saved()).lanes[0].clips.length, 4);
+  await click('Track 1, bar 5');
+  await click('Record');
+  await button('Keep take').waitFor({ timeout: 15000 });
+  await click('Shift earlier');
+  await click('Undo song edit');
+  await click('Keep & record next');
+  await button('Finish take').waitFor();
+  await click('Discard');
+  assert.ok((await saved()).lanes[0].clips.some((c) => c.bar === 4));
+  assert.ok(!(await saved()).lanes[0].clips.some((c) => c.bar === 5));
   await click('Music jam');
-  await click('Show player 3');
-  const pad = button('Player 3 pad a');
-  assert.ok(await pad.isVisible());
-  assert.equal(await button('Player 1 pad 1').isVisible(), false);
-  await pad.click();
-  await page.waitForFunction(() => document.querySelector('.song-play').ariaPressed === 'true');
+  await click('Use keyboard set 3');
+  const pad = page.locator('.loop-pad[data-bank="2"][data-pad="0"]');
+  await page.keyboard.press('q');
   await page.waitForFunction(
-    () => document.querySelector('.bank-2 [data-pad="0"]').dataset.state === 'playing',
+    () =>
+      document.querySelector('.loop-pad[data-bank="2"][data-pad="0"]').dataset.state === 'playing',
   );
+  await click('Use keyboard set 1');
+  assert.equal(await pad.getAttribute('aria-pressed'), 'true');
   await click('Start or stop playback');
   await page.waitForFunction(() => document.querySelector('.song-play').ariaPressed === 'false');
 }

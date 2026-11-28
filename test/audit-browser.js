@@ -1,7 +1,8 @@
+import { click as command } from './console-nav.js';
 import assert from 'node:assert/strict';
 export async function checkAudit(page) {
   const button = (name, p = page) => p.getByRole('button', { name, exact: true });
-  const click = (name, p) => button(name, p).click();
+  const click = (name, p) => command(p ?? page, name);
   const doc = async (p = page) =>
     p.evaluate(async () => {
       await navigator.locks.request('pocket-studio.library.v1', () => {});
@@ -35,9 +36,10 @@ export async function checkAudit(page) {
   await click('Music jam');
   await click('Jam menu');
   await click('Record jam');
-  await click('Player 1 pad 1');
+  await page.locator('.loop-pad[data-bank="0"][data-pad="0"]').click();
   await page.waitForTimeout(750);
-  await click('Player 2 assignments');
+  await click('Jam menu');
+  await click('Set 2 assignments');
   await click('Button 1');
   await click('Sub circuit');
   await click('Jam menu');
@@ -225,7 +227,7 @@ export async function checkAudit(page) {
   await click('Music jam');
   await click('Jam menu');
   await click('Record jam');
-  await click('Player 1 pad 1');
+  await page.locator('.loop-pad[data-bank="0"][data-pad="0"]').click();
   await page.waitForTimeout(750);
   await click('Jam menu');
   await click('Keep performance');

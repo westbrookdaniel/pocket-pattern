@@ -1,4 +1,4 @@
-import { background, digits, modes, symbol, tileGlyph } from './paint.js';
+import { background, digits, tileGlyph } from './paint.js';
 import { editStrip } from './edit-strip.js';
 import { lettering } from './lettering.js';
 import { songGrid } from './song-grid.js';
@@ -23,18 +23,23 @@ export function songView(frame, actions) {
   root.className = 'song-console';
   root.setAttribute('aria-label', 'Song workstation');
   root.innerHTML = `
-    <header class="song-toolbar">
-      <nav class="song-modes song-shell" aria-label="Console screens"></nav>
+    <header role="toolbar" class="song-toolbar workflow-toolbar" aria-label="Song controls">
       <div class="song-transport song-shell">
         <button class="song-tempo" type="button" aria-label="Set tempo"><span class="song-leds" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span><b></b> BPM</span></button>
         <div class="song-lcd"><strong></strong><b aria-label="Bar"></b><div class="transport-times"><time aria-label="Song position"></time><time aria-label="Song duration"></time></div></div>
         <button class="transport-key" data-cmd="home" aria-label="Return to start" title="Return to start">|◀</button><button class="song-play" type="button" aria-label="Start or stop playback"></button><button class="transport-key record-key" data-cmd="record" aria-label="Record" title="Record">●</button><button class="transport-key" data-cmd="cycle" aria-label="Cycle playback" title="Cycle playback">↻</button>
       </div>
+        <button class="transport-key options-key" data-cmd="options" aria-label="Options" aria-haspopup="dialog"><span>Options</span><i aria-hidden="true">•••</i></button>
+      <div class="workflow-edit song-actions song-shell" role="group" aria-label="Riff tools">
+        <button data-cmd="newRiff" title="Draw a new riff (N)">New riff</button><button data-action="library" aria-label="Riff library" aria-haspopup="dialog">Riffs <small></small></button>
+        <div class="tool-pair" role="group" aria-label="Editing tool"><button data-tool="Pointer" aria-label="Pointer" title="Pointer (1)"></button><button data-tool="Pencil" aria-label="Pencil" title="Pencil (2)"></button></div>
+        <button data-cmd="repeat" title="Repeat this linked riff (D)">Repeat</button><button data-cmd="variation" title="Make the selected placement independent (Shift-D)">Variation</button><button data-cmd="next" title="Create the next riff (N)">Next riff</button>
+      </div>
     </header>
     <section class="song-deck song-shell">
       <header class="song-tools">
         <div class="song-view-title"><h1>Song track</h1><span class="song-selection"></span></div>
-        <div class="song-actions"><div class="tool-pair" role="group" aria-label="Editing tool"><button data-tool="Pointer" aria-label="Pointer" title="Pointer (1)"></button><button data-tool="Pencil" aria-label="Pencil" title="Pencil (2)"></button></div><button type="button" data-action="library">Riff library</button><button type="button" data-action="world" aria-pressed="false">World view</button><button type="button" data-action="menu" aria-label="Screen menu">Menu ▾</button></div>
+        <button data-cmd="back" class="screen-back">Back</button>
       </header>
       <div class="song-timeline"></div><div class="work-deck" hidden></div>
     </section><section class="console-panel song-shell" hidden><header class="panel-console-title"><h2></h2><button type="button">Back</button></header></section>`;
@@ -46,27 +51,8 @@ export function songView(frame, actions) {
   panelHost.querySelector('button').onclick = actions.back;
   panelHost.append(document.querySelector('#studio-pages'), document.querySelector('#machine'));
   root.style.setProperty('--song-texture', 'url(' + bitmap(480, 360, background) + ')');
-  const nav = root.querySelector('nav');
-  const labels = ['Song', 'Video', 'Jam', 'Files', 'CD', 'Options'];
-  const icons = modes.map((name, i) => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.ariaLabel = name;
-    button.title = name;
-    const icon = document.createElement('img');
-    icon.alt = '';
-    const art = [false, true].map((lit) => bitmap(28, 30, (g) => symbol(g, i, 0, 0, lit)));
-    icon.src = art[0];
-    const caption = document.createElement('span');
-    lettering(caption, labels[i]);
-    button.append(icon, caption);
-    button.onclick = () => actions.mode(i);
-    nav.append(button);
-    return { button, icon, art };
-  });
   const tempo = root.querySelector('.song-tempo'),
     play = root.querySelector('.song-play'),
-    world = root.querySelector('[data-action=world]'),
     title = root.querySelector('h1'),
     selection = root.querySelector('.song-selection'),
     name = root.querySelector('.song-lcd strong'),
@@ -77,8 +63,6 @@ export function songView(frame, actions) {
   tempo.onclick = actions.tempo;
   play.onclick = actions.play;
   root.querySelector('[data-action=library]').onclick = actions.library;
-  root.querySelector('[data-action=menu]').onclick = () => actions.menu();
-  world.onclick = actions.world;
   const tileImages = new Map();
   const grid = songGrid(root.querySelector('.song-timeline'), actions, (kind, variant) => {
     const key = kind + ':' + variant;
@@ -115,19 +99,13 @@ export function songView(frame, actions) {
   for (const b of root.querySelectorAll('[data-cmd]')) b.onclick = actions[b.dataset.cmd];
   for (const b of root.querySelectorAll('.tool-pair [data-tool]'))
     b.onclick = () => actions.tool(b.dataset.tool);
-  const chooser = document.createElement('button');
-  chooser.type = 'button';
-  chooser.className = 'device-select';
-  chooser.ariaLabel = 'Open editor';
-  chooser.setAttribute('aria-haspopup', 'dialog');
-  chooser.textContent = 'Editors ▾';
-  chooser.onclick = actions.editors;
-  nav.after(chooser);
+  root.querySelector('.workflow-edit').append(history);
   function label(el, value) {
     if (el.textContent !== value) el.textContent = value;
   }
   return {
     root,
+    updateHead: grid.updateHead,
     render({ song, s, pos, clock, status, detail, samples, panel }) {
       root.dataset.screen = panel || s.page;
       root.dataset.tool = s.tool;
@@ -137,16 +115,27 @@ export function songView(frame, actions) {
       if (stripHeader.nextElementSibling !== strip.host) stripHeader.after(strip.host);
       strip.update(s, panel, detail, status);
       deck.classList.toggle('has-edit-strip', !strip.host.hidden);
-      const barHost = root.querySelector(panel ? '.panel-console-title' : '.song-tools');
-      if (history.parentNode !== barHost) barHost.append(history);
-      history.children[0].disabled = document.getElementById('project-undo').disabled;
-      history.children[1].disabled = document.getElementById('project-redo').disabled;
-      chooser.textContent =
-        (panel
-          ? ({ Voice: 'Voice', Mixer: 'Mixer', Samples: 'Sampler', Video: 'Video', Riff: 'Riff' }[
-              panel
-            ] ?? panel)
-          : 'Editors') + ' ▾';
+      const writing = !panel && ['Song', 'Riff'].includes(s.page);
+      const taking = Boolean(s.take);
+      const button = (cmd) => root.querySelector('[data-cmd="' + cmd + '"]');
+      for (const cmd of ['newRiff', 'repeat', 'variation', 'next']) {
+        const key = button(cmd);
+        key.hidden =
+          !writing || (cmd === 'next' ? s.page !== 'Riff' : cmd === 'newRiff' && s.page === 'Riff');
+        key.disabled = taking || (['repeat', 'variation'].includes(cmd) && !s.hasRegion);
+      }
+      button('back').hidden = ['Song', 'Envelope'].includes(s.page) || Boolean(panel);
+      for (const cmd of ['home', 'cycle', 'options']) button(cmd).disabled = taking;
+      history.children[0].disabled = taking
+        ? !s.take.canUndo
+        : document.getElementById('project-undo').disabled;
+      history.children[1].disabled = taking
+        ? !s.take.canRedo
+        : document.getElementById('project-redo').disabled;
+      const library = root.querySelector('[data-action=library]');
+      library.hidden = !writing;
+      library.disabled = taking;
+      label(library.querySelector('small'), s.brushName === 'Choose riff' ? '' : s.brushName);
       tempo.ariaLabel = panel ? 'Set song tempo' : 'Set tempo';
       if (panel)
         lettering(
@@ -161,14 +150,6 @@ export function songView(frame, actions) {
         );
       panelHost.hidden = !panel;
       deck.hidden = Boolean(panel);
-      icons.forEach(({ button, icon, art }, i) => {
-        const active = !panel && i === s.tab;
-        if (button.hasAttribute('aria-current') !== active) {
-          if (active) button.setAttribute('aria-current', 'page');
-          else button.removeAttribute('aria-current');
-          icon.src = art[Number(active)];
-        }
-      });
       label(name, song.name);
       const capture = s.take || s.voiceDisplay;
       lettering(
@@ -209,9 +190,6 @@ export function songView(frame, actions) {
       );
       label(play, pos === null && !s.jamRunning ? '▶ Play' : '■ Stop');
       play.setAttribute('aria-pressed', String(pos !== null || s.jamRunning));
-      const menuButton = root.querySelector('[data-action=menu]');
-      menuButton.ariaLabel = s.page === 'Jam' ? 'Jam menu' : 'Screen menu';
-      label(menuButton, s.page === 'Jam' ? 'Jam menu ▾' : 'Menu ▾');
       const isSong = s.page === 'Song';
       const titles = {
         Song: s.world ? 'World view' : 'Song track',
@@ -232,15 +210,15 @@ export function songView(frame, actions) {
         Boolean(s.take) || actions.recording(),
       );
       for (const b of root.querySelectorAll('.tool-pair [data-tool]')) {
-        b.hidden = !isSong && s.page !== 'Riff';
+        b.hidden = !writing;
+        b.disabled = taking;
         b.ariaPressed = String(s.tool === b.dataset.tool);
       }
-      root.querySelector('.tool-pair').hidden = !isSong && s.page !== 'Riff';
-      world.hidden = !isSong;
-      root.querySelector('[data-action=library]').hidden = !isSong;
+      root.querySelector('.tool-pair').hidden = !writing;
+
       if (!panel && !isSong) renderDeck(s.page, pos);
       label(selection, ['Song', 'Riff', 'Samples'].includes(s.page) ? detail || '' : '');
-      world.setAttribute('aria-pressed', String(s.world));
+
       if (!panel && isSong) grid.update(song, s);
     },
   };

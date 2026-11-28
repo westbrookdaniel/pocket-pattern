@@ -18,4 +18,4 @@ export function trackLayout(song) {
 }
 export const clipAt = (song, lane, bar) => trackLayout(song)[lane]?.[bar]?.clip;
 export const ownerAt = (song, lane, bar) => trackLayout(song)[lane]?.[bar]?.owner ?? lane;
-export const instrument = (r) => r?.notes[0]?.instrument ?? 'Keys';
+export const instrument = (r) => r?.notes[0]?.instrument ?? r?.instrument ?? 'Keys';

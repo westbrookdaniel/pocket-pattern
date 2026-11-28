@@ -1,7 +1,8 @@
+import { click as command } from './console-nav.js';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 export async function checkConsole(page) {
-  const click = (n) => page.getByRole('button', { name: n, exact: true }).click(),
+  const click = (n) => command(page, n),
     press = (k) => page.keyboard.press(k);
   const song = () =>
     page.evaluate(async () => {
@@ -90,7 +91,7 @@ export async function checkConsole(page) {
     );
     await page.waitForTimeout(130);
   };
-  const lit = () => page.locator('#jam-view .jam-pad').first().getAttribute('aria-pressed');
+  const lit = () => page.locator('.loop-pad').first().getAttribute('aria-pressed');
   await setButtons([0]);
   assert.equal(await lit(), 'true');
   await setButtons([]);
@@ -101,17 +102,18 @@ export async function checkConsole(page) {
   await setButtons([0]);
   await setButtons([]);
   assert.equal(await lit(), 'false');
-  await click('Player 1 assignments');
+  await click('Jam menu');
+  await click('Set 1 assignments');
   await click('Melody mode');
   await click('Sub circuit');
   await click('Jam menu');
   await click('Record jam');
-  await click('Player 1 pad 1');
+  await page.locator('.loop-pad[data-bank="0"][data-pad="0"]').click();
   await page.waitForTimeout(480);
-  await click('Player 1 pad 1');
+  await page.locator('.loop-pad[data-bank="0"][data-pad="0"]').click();
   await click('Jam menu');
   await click('Keep performance');
-  await page.getByRole('button', { name: 'Song track', exact: true }).waitFor();
+  await page.locator('.song-timeline').waitFor();
   const performance = await song();
   const recorded = performance.lanes.find((l) => l.name === 'Jam 1');
   const melody = performance.riffs.find((r) => r.id === recorded.clips[0].riff);

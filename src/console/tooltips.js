@@ -24,12 +24,12 @@ const help = {
   'Start or stop playback': 'Play or stop the arrangement. Space.',
   'Return to start': 'Move the playhead and editing cursor to bar one.',
   'Stereo output level': 'Left and right output peaks during song playback.',
-  'Music jam': 'Perform with four banks of beat-synced riff pads.',
+  'Music jam': 'Launch any loop on the beat. Select a set to play it with Q, W, E and R.',
   'CD player': 'Load an audio file, play it, or sample an excerpt.',
   'Volume envelope': 'Shape the selected note’s volume over its duration.',
   'Pitch envelope': 'Shape the selected note’s pitch over its duration.',
   'Pan envelope': 'Move the selected note between left and right over time.',
-  'Jam menu': 'Record a performance, assign pads, or change player settings.',
+  'Jam menu': 'Keep a performance, change assignments or load a saved set.',
 };
 const recording = {
   Song: 'Record a bar on the armed channel. Drag the ruler to choose a longer take.',

@@ -1,7 +1,13 @@
-import { arrangementEdits } from './arrangement-edits.js';
+import { arrangementEdits, paintSlots } from './arrangement-edits.js';
 import { workDeck } from './work-decks.js';
 import { videoClipboard } from './video-clipboard.js';
-import { styleNames, styleRiffs } from '../studio/style-disc.js';
+import { riffPicker } from './riff-picker.js';
+import {
+  catalogRiff,
+  projectSource,
+  unusedRiffs,
+  removeProjectRiffs,
+} from '../studio/riff-catalog.js';
 import { masterControls } from './master-controls.js';
 import { editorController } from './editor-controller.js';
 
@@ -18,7 +24,7 @@ import { surface } from './surface.js';
 import { clamp, digits, modes } from './paint.js';
 import { clipAt, ownerAt, instrument, laneCount, maxBars } from './tracks.js';
 import { conductor } from '../sequencer/conductor.js';
-import { makeLane, placeClip, shapes } from '../studio/project.js';
+import { makeLane, placeClip, shapes, spanFree } from '../studio/project.js';
 import { collectArea, pasteArea } from '../studio/area.js';
 import { cloneRegion, splitRegion, joinNext } from '../studio/regions.js';
 import { clearCells, duplicateBar, restoreRegionTake } from '../studio/song-takes.js';
@@ -35,7 +41,7 @@ export function consolePlayer(api) {
     tool: 'Pointer',
     armed: null,
     captureInstrument: 'Drums',
-    jamPlayer: 0,
+
     selection: new Set(),
     tab: 0,
     lane: 0,
@@ -183,7 +189,8 @@ export function consolePlayer(api) {
     while (song.lanes.length <= lane)
       song.lanes.push(makeLane('Channel ' + digits(song.lanes.length + 1, 2)));
   }
-  function moveTo(lane, bar) {
+  function moveTo(lane, bar, follow = true) {
+    s.followCursor = follow;
     if (s.page === 'Video') s.videoLane = clamp(lane, 0, 7);
     else s.lane = clamp(lane, 0, s.page === 'Song' && !s.world ? 27 : laneCount - 1);
     s.bar = clamp(bar, 0, maxBars - 1);
@@ -230,6 +237,12 @@ export function consolePlayer(api) {
     }
 
     draw();
+    if (mode === 'Riff')
+      songScreen.root
+        .querySelector('.work-roll [data-step][tabindex="0"]')
+        ?.focus({ preventScroll: true });
+    if (mode === 'Song')
+      songScreen.root.querySelector('.song-row [aria-current]')?.focus({ preventScroll: true });
   }
   function useRiff(id) {
     s.noteAnchor = null;
@@ -239,7 +252,7 @@ export function consolePlayer(api) {
     s.channel = 0;
     s.riffBar = 0;
     s.step = 0;
-    s.inst = instrument(r);
+    s.inst = r.notes.length ? instrument(r) : (r.instrument ?? 'Keys');
     s.pitch = r.notes[0]?.pitch ?? 60;
     s.oct = Math.floor(s.pitch / 12);
     s.step = (r.notes[0]?.step ?? 0) % 16;
@@ -278,63 +291,147 @@ export function consolePlayer(api) {
       }),
     );
   }
-  function library(palette = false, group = 0) {
-    s.pasteArea = null;
-    if (s.page === 'Riff' && !palette) return instrumentsMenu();
-    const p = model(),
-      used = new Set(p.lanes.flatMap((l) => l.clips.map((c) => c.riff)));
-    const instruments = [...new Set(p.riffs.map(instrument))];
-    const groups = ['All riffs', ...instruments, ...(palette ? [] : styleNames)];
-    const disc = group > instruments.length;
-    const list = disc
-      ? styleRiffs(group - instruments.length - 1)
-      : p.riffs.filter(
-          (r) =>
-            (!palette || used.has(r.id) || !r.notes.length || r.name.startsWith('User riff')) &&
-            (!group || instrument(r) === groups[group]),
-        );
+  let pickedId = null,
+    newBrush = false;
+  const brush = () => model().riffs.find((r) => r.id === pickedId) ?? catalogRiff(pickedId);
+  function pick(r) {
+    if (panel || s.page !== 'Song') go('Song');
+    pickedId = r.id;
+    newBrush = false;
+    s.tool = 'Pencil';
+    say('Draw · ' + r.name);
+  }
+  function startNew() {
+    if (panel || s.page !== 'Song') go('Song');
+    if (panel || s.page !== 'Song') return;
+    newBrush = true;
+    s.tool = 'Pencil';
+    say('New riff · click or drag empty bars');
+  }
+  const picker = riffPicker({
+    song: model,
+    menu,
+    pick,
+    preview: (r) => api.previewRiff(r.id, r, true).catch((e) => say(e.message)),
+    stop: api.stopPreview,
+    newRiff: startNew,
+    remove: (r) => confirmRemoval([r], useCount(r.id)),
+    removeUnused: () => confirmRemoval(unusedRiffs(model()), 0),
+  });
+  function confirmRemoval(riffs, uses) {
+    if (!riffs.length) return say('Every riff is in use.');
+    const ids = new Set(riffs.map((r) => r.id));
     menu(
-      palette ? 'Riff palette' : 'Riff library',
-      list.length
-        ? list.map((r) => [
-            r.name,
-            () => {
-              api.stopPreview();
-              if (
-                disc &&
-                !model().riffs.some((q) => q.id === r.id) &&
-                !edit('load library riff', (p) => p.riffs.push(r))
-              )
-                return;
-              s.riffId = r.id;
-              s.tool = 'Pencil';
-              s.page === 'Riff' ? go('Song') : draw();
-              say('Paste riff  ·  ' + r.name);
-            },
-          ])
-        : [['Empty palette', () => library(false)]],
-      {
-        index: Math.max(
-          0,
-          list.findIndex((r) => r.id === s.riffId),
-        ),
-        category: groups[group],
-        side: (d) => library(palette, (group + d + groups.length) % groups.length),
-        dragRiff: s.page === 'Song' && !disc ? (i) => list[i]?.id : null,
-        audition: (i) => list[i] && api.previewRiff(list[i].id, disc ? list[i] : null),
-      },
+      riffs.length === 1
+        ? 'Delete ' + riffs[0].name + '?'
+        : 'Remove ' + riffs.length + ' unused riffs?',
+      [
+        [
+          uses ? 'Remove riff and ' + uses + ' placements' : 'Remove unused',
+          () => edit('remove project riffs', (p) => removeProjectRiffs(p, ids)),
+        ],
+        ['Cancel', library],
+      ],
     );
+  }
+  function library() {
+    if (api.inlineRecording()) return;
+    s.pasteArea = null;
+    picker.open();
+  }
+  const useCount = (id) =>
+    model().lanes.reduce((n, l) => n + l.clips.filter((c) => c.riff === id).length, 0);
+  function drawPicked(lane, first, last) {
+    if (newBrush)
+      return makeOriginal(
+        lane,
+        Math.min(first, last),
+        Math.abs(last - first) + 1,
+        s.captureInstrument,
+      );
+    if (!brush()) return library();
+    regions.drawRiff(lane, first, last, brush());
+    const local = projectSource(model(), brush());
+    if (local) pickedId = local.id;
+  }
+  function makeOriginal(lane, bar, bars, inst) {
+    if (bars > 16 || !spanFree(model(), lane, bar, bars)) return say('Choose up to 16 empty bars.');
+    const r = { ...blankRiff(), bars, instrument: inst };
+    let i = 1;
+    while (model().riffs.some((q) => q.name === inst + ' ' + i)) i++;
+    r.name = inst + ' ' + i;
+    let c;
+    if (
+      !edit('write new riff', (p) => {
+        ensure(p, lane, bar + bars);
+        p.riffs.push(r);
+        c = placeClip(p, p.lanes[lane].id, r.id, bar);
+      })
+    )
+      return;
+    s.riffId = pickedId = r.id;
+    newBrush = false;
+    moveTo(lane, bar);
+    s.selection = new Set([c.id]);
+    go('Riff');
+    s.inst = inst;
+    s.tool = 'Pencil';
+    draw();
+  }
+  function nextFree(lane, bar, bars) {
+    for (let b = bar; b + bars <= maxBars; b++) if (spanFree(model(), lane, b, bars)) return b;
+    return null;
+  }
+  function nextOriginal() {
+    const r = riff();
+    if (!r) return startNew();
+    const lane = owner(),
+      b = nextFree(lane, (selected()?.bar ?? s.bar) + r.bars, r.bars);
+    if (b === null) return say('No room for another riff.');
+    makeOriginal(lane, b, r.bars, s.inst);
+  }
+  function variation() {
+    const c = selected();
+    if (!c || (s.page === 'Riff' && c.riff !== s.riffId)) return say('Select a placed riff first.');
+    const lane = owner();
+    let id;
+    if (
+      edit('make variation', (p) => {
+        const original = p.riffs.find((r) => r.id === c.riff),
+          base = original.name.slice(0, 86);
+        let i = 2;
+        while (p.riffs.some((r) => r.name === base + ' ' + i)) i++;
+        id = cloneRegion(p, p.lanes[lane].id, c.id);
+        p.riffs.find((r) => r.id === id).name = base + ' ' + i;
+      })
+    ) {
+      s.riffId = pickedId = id;
+      say('Variation · ' + riff().name);
+    }
+  }
+  function repeatRegion(lane = s.lane, bar = s.bar) {
+    const c = clipAt(model(), lane, bar);
+    if (!c) return say('Select a region to repeat.');
+    const r = model().riffs.find((r) => r.id === c.riff),
+      row = ownerAt(model(), lane, bar),
+      at = c.bar + r.bars;
+    let newId;
+    if (
+      edit('repeat linked riff', (p) => {
+        ensure(p, row + (r.channels ?? 1) - 1, at + r.bars);
+        const copy = placeClip(p, p.lanes[row].id, r.id, at);
+        newId = copy.id;
+        Object.assign(copy, structuredClone(c), { id: newId, bar: at });
+      })
+    ) {
+      s.selection = new Set([newId]);
+      moveTo(row, at);
+    }
   }
   const owner = () => ownerAt(model(), s.lane, s.bar);
   function paste() {
-    const r = riff();
-    if (!r) return library();
-    if (s.lane + (r.channels ?? 1) > laneCount) return say('The riff needs more channels');
-    if (selected()) return say('Channel occupied  ·  Circle for riff menu');
-    edit('paste riff', (p) => {
-      ensure(p, s.lane + (r.channels ?? 1) - 1, s.bar + r.bars);
-      placeClip(p, p.lanes[s.lane].id, r.id, s.bar);
-    });
+    if (selected()) return say('Choose an empty bar.');
+    drawPicked(s.lane, s.bar, s.bar);
   }
   function notesInRange(r, a, at) {
     return r.notes.filter(
@@ -614,8 +711,108 @@ export function consolePlayer(api) {
       ],
     ];
   }
+  // Remember where an Options detour started, including the visible part of a long riff.
+  let returnPoint;
+  function rememberEditor() {
+    const scroll = songScreen.root.querySelector(
+      s.page === 'Riff' ? '.work-grid-scroll' : '.song-scroll',
+    );
+    return {
+      id: model().id,
+      page: s.page,
+      panel: panel ? api.page() : null,
+      bar: s.bar,
+      lane: s.lane,
+      riffId: s.riffId,
+      inst: s.inst,
+      channel: s.channel,
+      step: s.step,
+      pitch: s.pitch,
+      oct: s.oct,
+      riffBar: s.riffBar,
+      left: scroll?.scrollLeft ?? 0,
+      top: scroll?.scrollTop ?? 0,
+    };
+  }
+  function returnEditor() {
+    if (!api.canLeave()) return;
+    const point = returnPoint;
+    returnPoint = null;
+    if (!point || point.id !== model().id) return panel ? go('Song') : back();
+    const { page, panel: device, id, left, top, ...cursor } = point;
+    go(page);
+    Object.assign(s, cursor);
+    if (device) advanced(device);
+    draw();
+    const scroll = songScreen.root.querySelector(
+      page === 'Riff' ? '.work-grid-scroll' : '.song-scroll',
+    );
+    scroll?.scrollTo(left, top);
+  }
   function options() {
-    menu('Options', optionActions());
+    if (api.inlineRecording()) return;
+    const point = returnPoint ?? rememberEditor();
+    const items = [
+      ...optionActions(),
+      ['Riff editor', editRiff],
+      ['Video track', () => go('Video')],
+      ['Music jam', () => go('Jam')],
+      ['Load and save', () => go('Files')],
+      ['CD player', () => go('CD')],
+      ['Sample editor', () => go('Samples')],
+      [
+        'World view',
+        () => {
+          go('Song');
+          toggleWorld();
+        },
+      ],
+      ['File actions', files],
+      ['Export stereo WAV', () => api.button('bounce')],
+      [s.page === 'Jam' ? 'Jam menu' : 'Screen menu', () => context()],
+      ['Keyboard shortcuts', shortcutList],
+    ];
+    menu(
+      'Options',
+      items.map(([label, fn]) => [
+        label,
+        () => {
+          const from = s.page,
+            device = panel ? api.page() : null;
+          fn();
+          if (label === 'Song track') returnPoint = null;
+          else if (s.page !== from || device !== (panel ? api.page() : null)) returnPoint = point;
+        },
+      ]),
+    );
+    surfaceUI.menu.search.focus();
+  }
+  function shortcutList() {
+    menu('Keyboard shortcuts', [
+      ['L · Riff library', library],
+      ['N · New or next riff', () => (s.page === 'Riff' ? nextOriginal() : startNew())],
+      [
+        '1 · Pointer',
+        () => {
+          s.tool = 'Pointer';
+        },
+      ],
+      [
+        '2 · Pencil',
+        () => {
+          s.tool = 'Pencil';
+        },
+      ],
+      ['Space · Play or stop', panelPlay],
+      ['Shift R · Record', record],
+      ['D · Repeat region', () => repeatRegion()],
+      ['Shift D · Make variation', variation],
+      ['Home · Return to start', () => api.button('rewind')],
+      ['C · Cycle', () => api.button('song-loop')],
+      ['⌘ / Ctrl Z · Undo', () => api.button('project-undo')],
+      ['⌘ / Ctrl Shift Z · Redo', () => api.button('project-redo')],
+      ['⌘ / Ctrl K · Options', options],
+    ]);
   }
   function tempo() {
     value('Set BPM', 'Tempo', model().bpm, 30, 300, 1, (v) =>
@@ -663,7 +860,7 @@ export function consolePlayer(api) {
           },
         ],
         ...Array.from({ length: 4 }, (_, i) => [
-          'Player ' + (i + 1) + ' buttons',
+          'Set ' + (i + 1) + ' assignments',
           () => assignments(i),
         ]),
         ...(api.jam.isRecording()
@@ -725,20 +922,17 @@ export function consolePlayer(api) {
     const c = selected(),
       items = [
         ['Riff library', () => library()],
-        [
-          'Browse styles',
-          () =>
-            menu(
-              'Music styles',
-              styleNames.map((name, i) => [
-                name,
-                () => library(false, new Set(model().riffs.map(instrument)).size + i + 1),
-              ]),
-            ),
-        ],
         ['Riff palette', () => library(true)],
         ['Riff editor', editRiff],
         ['Create new riff', createRiff],
+        ['Duplicate one bar', () => repeatBar(s.lane, s.bar)],
+        ['Make variation', variation],
+        [
+          'Pick up riff',
+          () => {
+            if (atRiff()) pick(atRiff());
+          },
+        ],
         [
           'Song controls',
           () =>
@@ -785,20 +979,15 @@ export function consolePlayer(api) {
           () => {
             s.world = false;
             moveTo(24, s.bar);
+            songScreen.root
+              .querySelector('.song-row [aria-current]')
+              ?.focus({ preventScroll: true });
           },
         ],
         [s.world ? 'Cancel World view' : 'World view', toggleWorld],
       ];
     if (c)
       items.push(
-        [
-          'Clone riff',
-          () => {
-            let id;
-            if (edit('clone riff', (p) => (id = cloneRegion(p, p.lanes[owner()].id, c.id))))
-              s.riffId = id;
-          },
-        ],
         ['Delete riff', remove],
         [
           'Transpose region',
@@ -891,6 +1080,9 @@ export function consolePlayer(api) {
         'Riff library',
         'Riff editor',
         'Clone riff',
+        'Make variation',
+        'Pick up riff',
+        'Duplicate one bar',
         'Delete riff',
         'Duplicate region',
         'Split after first bar',
@@ -980,7 +1172,11 @@ export function consolePlayer(api) {
     raf = requestAnimationFrame(tick);
   }
   function reset() {
+    returnPoint = null;
     regions.reset();
+    picker.reset();
+    newBrush = false;
+    pickedId = model().riffs[0]?.id ?? null;
     s.armed = s.cellRange = s.rulerBar = null;
     s.tool = 'Pointer';
     s.riffId = null;
@@ -1006,11 +1202,21 @@ export function consolePlayer(api) {
       return draw();
     }
     if (s.page === 'CD' && api.cd.recording()) return api.cd.stop();
+    if (returnPoint) return returnEditor();
     if (s.page !== 'Song') go('Song');
     else context();
   }
+  function historyAction(redo = false) {
+    if (api.inlineRecording()) return api.takeAction(redo ? 'redo' : 'undo');
+    api.button(redo ? 'project-redo' : 'project-undo');
+  }
   function panelPlay() {
-    if (api.inlineRecording()) return record();
+    const take = api.inlineRecording();
+    if (take) {
+      if (take.mode === 'recording') return api.takeAction('finish');
+      if (take.mode === 'review') return api.takeAction('hear');
+      return;
+    }
     if (!panel && s.page === 'Jam' && api.jam.sounding()) {
       if (api.jam.isRecording()) return record();
       api.stop();
@@ -1053,7 +1259,7 @@ export function consolePlayer(api) {
     return context();
   }
   function move(dx, dy, extend = false) {
-    s.followCursor=true;
+    s.followCursor = true;
     const m = surfaceUI.menu;
     if (m) {
       if (m.form) return m.move(dx, dy);
@@ -1137,13 +1343,14 @@ export function consolePlayer(api) {
   function trackClick(lane, bar, act, shift = false, tool = s.tool) {
     s.cellRange = s.rulerBar = null;
     s.keyboardAnchor = null;
-    moveTo(lane, bar);
+    moveTo(lane, bar, false);
     if (!act) return;
     if (s.page === 'Song' && lane >= 24) return masterMenu();
     if (s.anchor) return area();
     if (s.pasteArea === s.page) return s.page === 'Video' ? pasteVideo() : pasteBuffer();
     if (s.page === 'Video') return cueMenu();
     if (selected()) {
+      if (tool === 'Pencil') return say('Choose an empty span to draw here.');
       const id = selected().id;
       if (!shift) s.selection.clear();
       if (shift && s.selection.has(id)) s.selection.delete(id);
@@ -1429,6 +1636,7 @@ export function consolePlayer(api) {
       'Riff editor': editRiff,
       'Video track': () => go('Video'),
     },
+
     get song() {
       return model();
     },
@@ -1500,23 +1708,17 @@ export function consolePlayer(api) {
     },
   };
   editorController(open);
-  const tabs = ['Song', 'Video', 'Jam', 'Files', 'CD', 'Options'];
   const songScreen = songView(surfaceUI.frame, {
     back: () =>
-      panel
-        ? go({ Riff: 'Riff', Samples: 'Samples', Video: 'Video' }[api.page()] ?? 'Song')
-        : back(),
+      returnPoint
+        ? returnEditor()
+        : panel
+          ? go({ Riff: 'Riff', Samples: 'Samples', Video: 'Video' }[api.page()] ?? 'Song')
+          : back(),
     decks: (host) => workDeck(host, ui),
     tool: run((tool) => {
       s.tool = tool;
     }),
-    editors: () =>
-      menu(
-        'Editors',
-        Object.entries(ui.devices).filter(
-          ([name]) => name !== 'Video track' || !matchMedia('(max-width:700px)').matches,
-        ),
-      ),
     home: run(() => {
       if (api.canLeave()) {
         moveTo(s.lane, 0);
@@ -1524,12 +1726,12 @@ export function consolePlayer(api) {
       }
     }),
     record: run(record),
-    undo: run(() => api.button('project-undo')),
-    redo: run(() => api.button('project-redo')),
+    undo: run(() => historyAction()),
+    redo: run(() => historyAction(true)),
     cycle: run(() => api.button('song-loop')),
     looping: api.looping,
     arm: run(armLane),
-    repeatBar: run(repeatBar),
+    repeatBar: run(repeatRegion),
     clearRange: run(clearRange),
     regionTakes: run(regionTakes),
     chooseCapture: run(() =>
@@ -1564,12 +1766,18 @@ export function consolePlayer(api) {
       api.cd.recording() ||
       document.querySelector('#tools .recording') !== null ||
       ctl('record').classList.contains('recording'),
-    drawRiff: run((lane, first, last) => regions.drawRiff(lane, first, last, riff())),
+    drawRiff: run(drawPicked),
+    pickRegion: run((lane, bar) => {
+      const c = clipAt(model(), lane, bar);
+      if (c) pick(model().riffs.find((r) => r.id === c.riff));
+    }),
+    paintPreview: (lane, first, last) =>
+      !newBrush && brush() ? paintSlots(model(), lane, first, last, brush()) : [],
     marquee: run((...args) => {
       s.cellRange = s.keyboardAnchor = { lane: args[0], bar: args[1] };
       regions.marquee(...args);
     }),
-    mode: (i) => go(tabs[i]),
+
     tempo: run(() => {
       if (!panel || api.canLeave()) tempo();
     }),
@@ -1580,13 +1788,18 @@ export function consolePlayer(api) {
     }),
     drop: run(regions.drag),
     dropRiff: run((id, lane, bar) => {
-      if (lane >= laneCount || !model().riffs.some((r) => r.id === id)) return;
+      const r = model().riffs.find((r) => r.id === id) ?? catalogRiff(id);
+      if (lane >= laneCount || !r) return;
       surfaceUI.close();
-      useRiff(id);
-      moveTo(lane, bar);
-      paste();
+      pick(r);
+      drawPicked(lane, bar, bar);
     }),
     library: run(() => library()),
+    newRiff: run(startNew),
+    next: run(nextOriginal),
+    repeat: run(() => repeatRegion()),
+    variation: run(variation),
+    options: run(options),
     world: run(toggleWorld),
     track: run(trackClick),
     edit: run(editRiff),
@@ -1609,6 +1822,9 @@ export function consolePlayer(api) {
     s.cycle = api.cycleRange();
     s.playhead = s.take ? s.take.first + s.take.progress * s.take.count : pos;
     s.voiceDisplay = panel && api.page() === 'Voice' ? api.voiceState() : null;
+    s.brushName = newBrush ? 'New riff' : (brush()?.name ?? 'Choose riff');
+    s.linkCount = riff() ? useCount(riff().id) : 0;
+    s.hasRegion = Boolean(selected()) && (s.page !== 'Riff' || selected().riff === s.riffId);
     s.hasTakes = Boolean(selected()?.takeFolder?.length);
     const copied = noteClipboard?.owner === p.id ? noteClipboard.notes.length : 0;
     s.clipboardLabel =
@@ -1654,10 +1870,12 @@ export function consolePlayer(api) {
       detail,
       status: performance.now() < messageUntil || s.anchor || s.pasteArea ? status : '',
     });
-    s.followCursor=false;
+    s.followCursor = false;
   }
   function tick(now) {
     if (surfaceUI.host.hidden) return;
+    if (!document.hidden && !panel && s.page === 'Song' && !s.take)
+      songScreen.updateHead(api.position());
     if (now - frame >= 65) {
       frame = now;
       if (!document.hidden) {
@@ -1698,7 +1916,7 @@ export function consolePlayer(api) {
     ' ': () => (surfaceUI.menu ? play() : panelPlay()),
   };
   function key(e) {
-    if (e.isComposing) return;
+    if (e.isComposing || (e.target.closest('[role=scrollbar]') && e.key !== ' ')) return;
     if (
       (e.metaKey || e.ctrlKey) &&
       !e.target.closest('input:not(.command-search),select,textarea,[contenteditable=true]') &&
@@ -1706,17 +1924,22 @@ export function consolePlayer(api) {
       !document.querySelector('dialog[open]')
     ) {
       e.preventDefault();
-      menu('Find command', [
-        ...new Map([...optionActions(), ...Object.entries(ui.devices)]),
-        ['Load and save', files],
-        ['Riff library', library],
-        ['Music jam', () => go('Jam')],
-        ['Play or stop', panelPlay],
-        ['Record', record],
-      ]);
-      surfaceUI.menu.search.focus();
+      options();
       return;
     }
+    const toolbar = e.target.closest('[role=toolbar]');
+    if (toolbar && ['ArrowRight', 'ArrowLeft'].includes(e.key) && !surfaceUI.menu) {
+      const keys = [...toolbar.querySelectorAll('button:not(:disabled)')].filter(
+        (b) => b.getClientRects().length,
+      );
+      const at = keys.indexOf(e.target.closest('button'));
+      if (at >= 0) {
+        e.preventDefault();
+        keys[(at + keys.length + (e.key === 'ArrowRight' ? 1 : -1)) % keys.length].focus();
+        return;
+      }
+    }
+    if (surfaceUI.menu && e.target.closest('.picker-controls') && e.key !== 'Escape') return;
     if (surfaceUI.menu?.searchKey?.(e)) return;
     if (surfaceUI.menu && e.target.closest('dialog[open] .ps-popup')) {
       if (e.key === 'Tab' || e.target.closest('.song-close')) return;
@@ -1735,6 +1958,32 @@ export function consolePlayer(api) {
     const editingText = e.target.isContentEditable || e.target.closest('input,select,textarea');
     if (!editingText && !surfaceUI.menu && !panel && !document.querySelector('dialog[open]')) {
       const k = e.key.toLowerCase();
+      if (!e.metaKey && !e.ctrlKey && !e.altKey && ['Song', 'Riff'].includes(s.page)) {
+        const fn =
+          k === 'n'
+            ? s.page === 'Riff'
+              ? nextOriginal
+              : startNew
+            : k === 'd'
+              ? e.shiftKey
+                ? variation
+                : () => repeatRegion()
+              : k === 'r' && e.shiftKey
+                ? record
+                : k === 'c'
+                  ? () => api.button('song-loop')
+                  : k === 'home'
+                    ? () => {
+                        moveTo(s.lane, 0);
+                        api.button('rewind');
+                      }
+                    : null;
+        if (fn) {
+          e.preventDefault();
+          if (!e.repeat && !api.inlineRecording()) run(fn)();
+          return;
+        }
+      }
       if (
         s.page === 'Song' &&
         (s.cellRange || s.rulerBar === s.bar) &&
@@ -1754,8 +2003,7 @@ export function consolePlayer(api) {
         e.preventDefault();
         if (!e.repeat)
           run(() => {
-            if (s.page === 'Song' && k === 'd' && s.rulerBar === s.bar)
-              return repeatBar(s.lane, s.bar);
+            if (s.page === 'Song' && k === 'd' && s.rulerBar === s.bar) return repeatRegion();
             return s.page === 'Song' ? regions.command(k) : noteCommand(k);
           })();
         return;
@@ -1789,8 +2037,7 @@ export function consolePlayer(api) {
       ['z', 'y'].includes(e.key.toLowerCase())
     ) {
       e.preventDefault();
-      if (!e.repeat)
-        api.button(e.shiftKey || e.key.toLowerCase() === 'y' ? 'project-redo' : 'project-undo');
+      if (!e.repeat) historyAction(e.shiftKey || e.key.toLowerCase() === 'y');
       return;
     }
     if (
@@ -1809,7 +2056,8 @@ export function consolePlayer(api) {
         if (!e.repeat) panelPlay();
       } else if (e.key === 'Escape') {
         e.preventDefault();
-        go('Song');
+        if (returnPoint) returnEditor();
+        else go('Song');
       }
       return;
     }
@@ -1872,7 +2120,7 @@ export function consolePlayer(api) {
       return;
     }
     if (e.key === 'Enter' && e.target.closest('.song-console button') && !surfaceUI.menu) return;
-    if (s.page === 'Jam' && !surfaceUI.menu && /^[1234qwerasdfzxcv]$/i.test(e.key)) return;
+    if (s.page === 'Jam' && !surfaceUI.menu && /^[qwer]$/i.test(e.key)) return;
     const f = bindings[e.key] ?? bindings[e.key.toLowerCase()];
     if (!f) return;
     e.preventDefault();
@@ -1890,7 +2138,6 @@ export function consolePlayer(api) {
       const i = pads.findIndex((g) => g?.buttons[8]?.pressed);
       if (i >= 0) {
         s.jamMenuBank = i;
-        api.jam.menuBank(i);
       }
     }
     const pad = (s.page === 'Jam' ? pads[s.jamMenuBank ?? 0] : null) ?? pads.find(Boolean);
@@ -1985,8 +2232,16 @@ export function consolePlayer(api) {
   if (['Voice', 'Samples', 'Mixer', 'Video', 'Riff'].includes(previous)) advanced(previous);
   return {
     sync: draw,
+    moveRecording(lane, bar) {
+      s.armed = lane;
+      s.rulerBar = s.cellRange = null;
+      s.followCursor = true;
+      moveTo(lane, bar);
+    },
     inPanel: () => panel,
     selectLibrary: (id) => {
+      pickedId = id;
+      newBrush = false;
       useRiff(id);
       draw();
     },

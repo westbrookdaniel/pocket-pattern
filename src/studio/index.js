@@ -12,13 +12,14 @@ import shell from './shell.html' with { type: 'text' };
 import { session } from './session.js';
 import {
   MAX_SONG_BARS,
+  spanFree,
   riffSong,
   compileSong,
   emptySong,
   makeLane,
   captureRiff,
 } from './project.js';
-import { factoryRiffs } from './factory.js';
+import { catalogRiff, importPicked } from './riff-catalog.js';
 import { button } from './controls.js';
 import { riffEditor, blankRiff } from './riff.js';
 import { mixer } from './mixer.js';
@@ -72,7 +73,8 @@ export function startStudio(voice) {
     if (inlineTake || !fileActionAllowed()) return;
     const plan = songTake(state.song, lane, first, count, instrument);
     stop();
-    inlineTake = { lane, first, count };
+    const capture = { lane, first, count };
+    inlineTake = capture;
     voice.punch({
       name: instrument + ' · Bar ' + (first + 1),
       bpm: plan.free ? null : plan.bpm,
@@ -89,6 +91,7 @@ export function startStudio(voice) {
         if (typeof reason === 'string') fail(reason);
       },
       onKeep(notes, bpm) {
+        const advance = capture.advance;
         inlineTake = null;
         let placement;
         if (
@@ -101,6 +104,15 @@ export function startStudio(voice) {
           loop = true;
           $('song-loop').ariaPressed = 'true';
           selection.bar = first;
+          if (advance) {
+            let next = first + count;
+            while (next + count <= MAX_SONG_BARS && !spanFree(state.song, lane, next, count))
+              next++;
+            if (next + count > MAX_SONG_BARS)
+              return alert('Take kept. No free bars left on this channel.');
+            consoleView.moveRecording(lane, next);
+            return recordInSong(lane, next, count, instrument);
+          }
           start();
         }
       },
@@ -370,19 +382,20 @@ export function startStudio(voice) {
       nav('Riff');
     }
   }
+  function importJamHits(song, hits) {
+    return hits.map((h) => {
+      const r = catalogRiff(h.riff);
+      return r ? { ...h, riff: importPicked(song, r).id } : h;
+    });
+  }
   let keepingJam = false;
-  const jamPage = jam($('jam-view'), {
+  const jamPage = jam({
     transport: () => player?.beats,
     song: () => state.song,
     score,
     context: audio,
     loadSample,
     onError: fail,
-    assign: (bank, pad, riff) =>
-      change('assign jam pad', (s) => {
-        s.jam ??= Array.from({ length: 4 }, () => Array(4).fill(null));
-        s.jam[bank][pad] = riff;
-      }),
     changeMix: (bank, values) =>
       change(
         'jam player mix',
@@ -402,10 +415,11 @@ export function startStudio(voice) {
         next.master = [];
         next.bars = 1;
         delete next.memorySlot;
-        writePerformance(next, hits);
+        writePerformance(next, importJamHits(next, hits));
         state.replace('keep new performance', next);
         reset();
-      } else if (!change('record jam', (s) => writePerformance(s, hits))) return false;
+      } else if (!change('record jam', (s) => writePerformance(s, importJamHits(s, hits))))
+        return false;
       keepingJam = true;
       try {
         nav('Song');
@@ -592,7 +606,7 @@ export function startStudio(voice) {
   $('project-new').onclick = () => {
     if (!fileActionAllowed()) return;
     const next = emptySong();
-    next.riffs = factoryRiffs();
+
     stop();
     state.replace('new song', next);
     reset();
@@ -755,21 +769,29 @@ export function startStudio(voice) {
     preview = null;
     previewId = null;
   }
-  async function previewRiff(id, discRiff = null) {
+  async function previewRiff(id, discRiff = null, loop = false) {
     const same = id === previewId;
     stopPreview();
-    if (same) return;
+    if (same && !loop) return;
     const song = state.song,
       r = discRiff ?? song.riffs.find((r) => r.id === id);
     if (!r) return;
-    stop();
     previewId = id;
     const token = pendingPreview;
     try {
       const ctx = await audio(),
         compiled = await score(riffSong(discRiff ? { ...song, riffs: [r] } : song, r));
       if (token !== pendingPreview) return;
+      if (player)
+        compiled.bpm =
+          conductor(song).tempos[Math.min(song.bars - 1, Math.floor(player.position()))] ??
+          song.bpm;
       const next = await playSong(ctx, compiled, {
+        loop,
+        startAt: () =>
+          player
+            ? player.beats.timeAt(Math.ceil(player.beats.beatAt(ctx.currentTime + 0.025)))
+            : ctx.currentTime + 0.03,
         loadSample,
         onEnd() {
           if (token === pendingPreview) {
@@ -829,10 +851,10 @@ export function startStudio(voice) {
     },
     button: (id) => $(id).click(),
     activate: (id) => changeActive(() => state.activate(id)),
-    assign: (bank, pad, id) => {
+    assign: (bank, pad, riff) => {
       change('assign jam pad', (s) => {
         s.jam ??= Array.from({ length: 4 }, () => Array(4).fill(null));
-        s.jam[bank][pad] = id;
+        s.jam[bank][pad] = importPicked(s, riff).id;
       });
       jamPage.render();
     },
@@ -864,6 +886,15 @@ export function startStudio(voice) {
     },
     takeAction(action, arg) {
       if (!inlineTake) return;
+      if (action === 'acceptNext') {
+        const capture = inlineTake;
+        capture.advance = true;
+        try {
+          return voice.takeActions.accept();
+        } finally {
+          capture.advance = false;
+        }
+      }
       return voice.takeActions[action]?.(arg);
     },
     punchSelected: () =>
