@@ -73,6 +73,21 @@ function files(host, ui) {
 function jam(host, ui) {
   const keys = ['1234', 'qwer', 'asdf', 'zxcv'];
   const banks = element('div', 'work-banks');
+  const players = element('nav', 'jam-players');
+  players.ariaLabel = 'Jam players';
+  let player = ui.s.jamPlayer;
+  const keysForPlayers = [];
+  function choose(bank) {
+    ui.s.jamPlayer = player = bank;
+    banks.dataset.player = bank;
+    keysForPlayers.forEach((b, i) => (b.ariaPressed = String(i === bank)));
+  }
+  for (let i = 0; i < 4; i++)
+    keysForPlayers.push(
+      control(players, String(i + 1), () => choose(i), 'Show player ' + (i + 1), i === player),
+    );
+  choose(player);
+  banks.append(players);
   const clock = element('div', 'jam-clock');
   clock.ariaLabel = 'Jam beat clock';
   clock.append(element('strong', '', ui.song.bpm + ' BPM'), element('span', '', 'Beat sync'));
@@ -398,6 +413,10 @@ export function workDeck(host, ui) {
       const active = host.contains(document.activeElement)
         ? document.activeElement.ariaLabel
         : null;
+      const scrollTop =
+        previousKey?.split('|')[0] === page
+          ? host.querySelector('.work-grid-scroll')?.scrollTop
+          : 0;
       const scrollLeft =
         previousKey?.split('|')[0] === page
           ? host.querySelector('.work-grid-scroll')?.scrollLeft
@@ -415,6 +434,8 @@ export function workDeck(host, ui) {
       })[page]?.(host, ui);
       if (scrollLeft && host.querySelector('.work-grid-scroll'))
         host.querySelector('.work-grid-scroll').scrollLeft = scrollLeft;
+      if (scrollTop && host.querySelector('.work-grid-scroll'))
+        host.querySelector('.work-grid-scroll').scrollTop = scrollTop;
       previousSong = ui.song;
       previousKey = key;
       previousSample = snap?.current;
@@ -429,6 +450,7 @@ export function workDeck(host, ui) {
       if (time.textContent !== elapsed) time.textContent = elapsed;
       const beat = ui.jam.beat();
       host.dataset.downbeat = String(beat === 0);
+      host.style.setProperty('--jam-phase', ui.jam.phase() * 100 + '%');
       host
         .querySelectorAll('.jam-clock i')
         .forEach((el, i) => el.classList.toggle('lit', beat === i));

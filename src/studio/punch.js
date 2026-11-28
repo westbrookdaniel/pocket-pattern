@@ -1,9 +1,9 @@
 import { cloneRegion } from './regions.js';
 import { riffSong } from './project.js';
-import { replaceRange } from '../sequencer/bars.js';
+import { replaceNoteRange } from './bake-note.js';
 import { conductor } from '../sequencer/conductor.js';
 
-export function preparePunch(song, riff, bar, instrument, channel, occurrence) {
+export function preparePunch(song, riff, bar, instrument, channel, occurrence, count = 1) {
   const belongs = (n) => n.instrument === instrument && (n.channel ?? 0) === channel;
   const backing = occurrence ? structuredClone(song) : structuredClone(riffSong(song, riff));
   let clip,
@@ -18,13 +18,25 @@ export function preparePunch(song, riff, bar, instrument, channel, occurrence) {
   const target = backing.riffs.find((r) => r.id === source);
   target.notes = [
     ...target.notes.filter((n) => !belongs(n)),
-    ...replaceRange(target.notes.filter(belongs), bar * 16, 16),
+    ...replaceNoteRange(target.notes.filter(belongs), bar * 16, 16 * count),
   ];
   const songBar = (clip?.bar ?? 0) + bar,
     map = conductor(backing),
     at = map.secondsAt(songBar);
   const bpm = map.tempos[songBar];
+  const mapNotes = (notes) =>
+    notes.map((n) => {
+      const noteBar = songBar + Math.floor(n.step / 16) - bar;
+      let pitch = n.pitch;
+      if (occurrence && instrument !== 'Drums') {
+        pitch -= clip.transpose + map.keys[noteBar];
+        if (map.modes[noteBar] === 'minor' && [3, 8, 10].includes((pitch + 120) % 12)) pitch++;
+        pitch = Math.min(127, Math.max(0, pitch));
+      }
+      return { ...n, pitch, instrument, channel };
+    });
   return {
+    mapNotes,
     backing,
     songBar,
     bpm,
@@ -50,18 +62,10 @@ export function preparePunch(song, riff, bar, instrument, channel, occurrence) {
         id = cloneRegion(s, occurrence.lane, occurrence.id);
       }
       const target = s.riffs.find((r) => r.id === id);
-      const insert = notes.map((n) => {
-        let pitch = n.pitch;
-        if (occurrence && instrument !== 'Drums') {
-          pitch -= clip.transpose + map.keys[songBar];
-          if (map.modes[songBar] === 'minor' && [3, 8, 10].includes((pitch + 120) % 12)) pitch++;
-          pitch = Math.min(127, Math.max(0, pitch));
-        }
-        return { ...n, pitch, instrument, channel };
-      });
+      const insert = mapNotes(notes);
       target.notes = [
         ...target.notes.filter((n) => !belongs(n)),
-        ...replaceRange(target.notes.filter(belongs), bar * 16, 16, insert),
+        ...replaceNoteRange(target.notes.filter(belongs), bar * 16, 16 * count, insert),
       ];
       return id;
     },

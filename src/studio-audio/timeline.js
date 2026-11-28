@@ -104,8 +104,9 @@ function gainCurve(event, map, start, duration, gain) {
   return points;
 }
 
-export function compileSong(score, startBar = 0) {
-  const { bpm, bars, lanes } = score;
+export function compileSong(score, startBar = 0, endBar = score.bars) {
+  const { bpm, lanes } = score;
+  const bars = Math.min(score.bars, endBar);
   if (!Number.isFinite(bpm) || bpm < 30 || bpm > 300)
     throw new Error('The song tempo must be between 30 and 300 BPM.');
   if (!Number.isInteger(bars) || bars < 1) throw new Error('The song needs at least one bar.');

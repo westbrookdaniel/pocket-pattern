@@ -19,6 +19,7 @@ export const mixDefaults = () => ({
   cutoff: 20000,
 });
 export const uid = () => crypto.randomUUID();
+export const blankRiff = () => ({ id: uid(), name: 'New riff', color: 2, bars: 1, notes: [] });
 export const makeLane = (name) => ({
   id: uid(),
   name,
@@ -86,6 +87,45 @@ function validAmChannels(riff) {
   );
 }
 
+function validNote(n, bars, channels) {
+  return !(
+    !n ||
+    !instruments.includes(n.instrument) ||
+    !int(n.channel ?? 0, 0, channels - 1) ||
+    !int(n.step, 0, bars * 16 - 1) ||
+    !int(n.length, 1, bars * 16 - n.step) ||
+    !int(n.pitch, 0, 127) ||
+    (n.originalPitch !== undefined && !int(n.originalPitch, 0, 127)) ||
+    !inRange(n.velocity, 0, 1) ||
+    (n.gainRamps !== undefined &&
+      (!list(n.gainRamps, 32) ||
+        !n.gainRamps.every(
+          (ramp) =>
+            Array.isArray(ramp) &&
+            ramp.length === 2 &&
+            inRange(ramp[0], 0, 1) &&
+            inRange(ramp[1], 0, 1),
+        ))) ||
+    (n.amTarget !== undefined &&
+      (!int(n.amTarget, 0, channels - 1) || n.amTarget === (n.channel ?? 0))) ||
+    (n.repeat !== undefined && !int(n.repeat, 1, 8)) ||
+    (n.subdivisions !== undefined &&
+      (!list(n.subdivisions, 8) ||
+        !n.subdivisions.length ||
+        !n.subdivisions.every((style) => subdivisionStyles.includes(style)))) ||
+    (n.effect !== undefined && !noteEffects.includes(n.effect)) ||
+    (n.am !== undefined && (!n.am || !inRange(n.am.rate, 0.1, 32) || !inRange(n.am.depth, 0, 1))) ||
+    (n.muted !== undefined && typeof n.muted !== 'boolean') ||
+    (n.bend !== undefined && !inRange(n.bend, -12, 12)) ||
+    (n.vibrato !== undefined && !inRange(n.vibrato, 0, 1)) ||
+    Object.keys(curves).some((k) => n[k] !== undefined && !validCurve(n[k], k)) ||
+    (n.sampleStart !== undefined && !inRange(n.sampleStart, 0, 1)) ||
+    (n.vibratoRate !== undefined && !inRange(n.vibratoRate, 0.1, 32)) ||
+    (n.pan !== undefined && !inRange(n.pan, -1, 1)) ||
+    (n.instrument === 'Sample' && !name(n.sampleId))
+  );
+}
+
 export function validSong(s) {
   if (
     !s ||
@@ -125,44 +165,7 @@ export function validSong(s) {
     ids.set(r.id, r);
     let count = 0;
     for (const n of r.notes) {
-      if (
-        !n ||
-        !instruments.includes(n.instrument) ||
-        !int(n.channel ?? 0, 0, (r.channels ?? 1) - 1) ||
-        !int(n.step, 0, r.bars * 16 - 1) ||
-        !int(n.length, 1, r.bars * 16 - n.step) ||
-        !int(n.pitch, 0, 127) ||
-        (n.originalPitch !== undefined && !int(n.originalPitch, 0, 127)) ||
-        !inRange(n.velocity, 0, 1) ||
-        (n.gainRamps !== undefined &&
-          (!list(n.gainRamps, 32) ||
-            !n.gainRamps.every(
-              (ramp) =>
-                Array.isArray(ramp) &&
-                ramp.length === 2 &&
-                inRange(ramp[0], 0, 1) &&
-                inRange(ramp[1], 0, 1),
-            ))) ||
-        (n.amTarget !== undefined &&
-          (!int(n.amTarget, 0, (r.channels ?? 1) - 1) || n.amTarget === (n.channel ?? 0))) ||
-        (n.repeat !== undefined && !int(n.repeat, 1, 8)) ||
-        (n.subdivisions !== undefined &&
-          (!list(n.subdivisions, 8) ||
-            !n.subdivisions.length ||
-            !n.subdivisions.every((style) => subdivisionStyles.includes(style)))) ||
-        (n.effect !== undefined && !noteEffects.includes(n.effect)) ||
-        (n.am !== undefined &&
-          (!n.am || !inRange(n.am.rate, 0.1, 32) || !inRange(n.am.depth, 0, 1))) ||
-        (n.muted !== undefined && typeof n.muted !== 'boolean') ||
-        (n.bend !== undefined && !inRange(n.bend, -12, 12)) ||
-        (n.vibrato !== undefined && !inRange(n.vibrato, 0, 1)) ||
-        Object.keys(curves).some((k) => n[k] !== undefined && !validCurve(n[k], k)) ||
-        (n.sampleStart !== undefined && !inRange(n.sampleStart, 0, 1)) ||
-        (n.vibratoRate !== undefined && !inRange(n.vibratoRate, 0.1, 32)) ||
-        (n.pan !== undefined && !inRange(n.pan, -1, 1)) ||
-        (n.instrument === 'Sample' && !name(n.sampleId))
-      )
-        return false;
+      if (!validNote(n, r.bars, r.channels ?? 1)) return false;
       if (!n.muted)
         count += n.subdivisions?.filter((style) => style !== 'off').length ?? n.repeat ?? 1;
     }
@@ -208,6 +211,28 @@ export function validSong(s) {
         !c ||
         !name(c.id) ||
         clipIds.has(c.id) ||
+        (c.takeFolder !== undefined &&
+          (!list(c.takeFolder, 16) ||
+            !c.takeFolder.every(
+              (t) =>
+                t &&
+                name(t.riff) &&
+                int(t.bar, 0, 15) &&
+                int(t.count, 1, 16 - t.bar) &&
+                int(t.channel, 0, 23) &&
+                instruments.includes(t.instrument) &&
+                list(t.notes, 8192) &&
+                t.notes.every(
+                  (n) =>
+                    validNote(n, 16, 24) &&
+                    n.instrument === t.instrument &&
+                    (n.channel ?? 0) === t.channel &&
+                    int(n.step, t.bar * 16, (t.bar + t.count) * 16 - 1) &&
+                    int(n.length, 1, (t.bar + t.count) * 16 - n.step) &&
+                    int(n.pitch, 0, 127) &&
+                    inRange(n.velocity, 0, 1),
+                ),
+            ))) ||
         !ids.has(c.riff) ||
         !int(c.bar, end, s.bars - 1) ||
         !int(c.transpose, -48, 48) ||

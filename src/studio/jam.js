@@ -411,6 +411,7 @@ export function jam(
       const timing = beatGrid(ctx);
       return timing.timeAt(timing.next());
     },
+    phase: () => (grid && clock ? ((grid.beatAt(clock.currentTime) % 1) + 1) % 1 : 0),
     beat: () => (grid && clock ? Math.max(0, Math.floor(grid.beatAt(clock.currentTime))) % 4 : -1),
     menuBank: (bank) => (menuBank = bank),
     stop,
@@ -435,6 +436,7 @@ export function jam(
         .map((v) => String(v).padStart(2, '0'))
         .join(':');
     },
+    sounding: () => voices.size > 0 || !!take,
     isRecording: () => !!take,
   };
 }

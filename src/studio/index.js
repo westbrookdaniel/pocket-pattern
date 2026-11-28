@@ -1,4 +1,5 @@
 import { consolePlayer } from '../console/index.js';
+import { songTake } from './song-takes.js';
 import { preparePunch } from './punch.js';
 import { sourcePlayer } from './source-player.js';
 import { mountExchange } from './exchange.js';
@@ -62,12 +63,53 @@ export function startStudio(voice) {
     drawVideo = null,
     raf,
     loop = false,
+    cycle = null,
     preview = null,
     pendingPreview = 0;
-  let exporting = false;
+  let exporting = false,
+    inlineTake = null;
+  function recordInSong(lane, first, count, instrument) {
+    if (inlineTake || !fileActionAllowed()) return;
+    const plan = songTake(state.song, lane, first, count, instrument);
+    stop();
+    inlineTake = { lane, first, count };
+    voice.punch({
+      name: instrument + ' · Bar ' + (first + 1),
+      bpm: plan.free ? null : plan.bpm,
+      bars: plan.bars,
+      count,
+      bar: plan.bar,
+      instrument: ['Drums', 'Bass'].includes(instrument) ? instrument : 'Lead',
+      stepAt: plan.free ? undefined : plan.stepAt,
+      prepareAudio: plan.free
+        ? undefined
+        : async () => renderBar(await score(plan.backing), first, { loadSample, count }),
+      onDiscard(reason) {
+        inlineTake = null;
+        if (typeof reason === 'string') fail(reason);
+      },
+      onKeep(notes, bpm) {
+        inlineTake = null;
+        let placement;
+        if (
+          change('record song take', (song) => {
+            placement = plan.apply(song, notes, bpm);
+          })
+        ) {
+          selection.riffId = placement.riff;
+          cycle = { first, end: first + count };
+          loop = true;
+          $('song-loop').ariaPressed = 'true';
+          selection.bar = first;
+          start();
+        }
+      },
+    });
+  }
   const videoState = { layer: 0 };
   const view = { low: 60, instrument: 'Lead', riffBar: 0, note: null, redraw: render, warn: alert };
   function reset() {
+    cycle = null;
     const s = state.song,
       c = s.lanes[0].clips[0];
     selection = {
@@ -179,7 +221,18 @@ export function startStudio(voice) {
         loadSample,
         metering: true,
         startAt: page === 'Jam' ? () => jamPage.nextBeatTime(context) : undefined,
-        startBar: selection.bar,
+        startBar:
+          !sequence && loop && cycle ? Math.min(cycle.first, state.song.bars - 1) : selection.bar,
+        endBar: !sequence && loop ? cycle?.end : undefined,
+        resumePosition:
+          !sequence &&
+          loop &&
+          cycle &&
+          selection.bar >= cycle.first &&
+          selection.bar < cycle.end &&
+          page !== 'Jam'
+            ? () => selection.bar
+            : undefined,
         loop: sequence ? false : loop,
         onEnd: () => {
           if (id !== generation) return;
@@ -230,7 +283,8 @@ export function startStudio(voice) {
         loadSample,
         metering: true,
         loop,
-        startBar: loop ? Math.min(selection.bar, state.song.bars - 1) : 0,
+        startBar: loop ? Math.min(cycle?.first ?? selection.bar, state.song.bars - 1) : 0,
+        endBar: loop ? cycle?.end : undefined,
         resumePosition: () => old.position(),
         onEnd: () => {
           if (!next || player !== next) return;
@@ -301,6 +355,10 @@ export function startStudio(voice) {
   function seek(b) {
     const was = !!player;
     stop();
+    if (loop && cycle && (b < cycle.first || b >= cycle.end)) {
+      loop = false;
+      $('song-loop').ariaPressed = 'false';
+    }
     selection.bar = b;
     render();
     if (was) start();
@@ -464,6 +522,10 @@ export function startStudio(voice) {
     }
   }
   function fileActionAllowed() {
+    if (inlineTake && voice.snapshot().mode !== 'idle') {
+      alert('Keep or discard your song take first.');
+      return false;
+    }
     if (page === 'Samples' && (samplePanel?.capturing() || sourceDeck.recording())) {
       alert('Finish sampling before leaving the source.');
       return false;
@@ -756,6 +818,7 @@ export function startStudio(voice) {
     monitorNote: audition,
     canLeave: fileActionAllowed,
     status: () => $('studio-status').textContent,
+    stop,
     position: () => player?.position() ?? null,
     play: (bar) => {
       if (player || starting) stop();
@@ -775,7 +838,34 @@ export function startStudio(voice) {
     },
     jamRecord: (asNew) => jamPage.record(asNew),
     looping: () => loop,
+    cycleRange: () =>
+      loop && cycle && cycle.first < state.song.bars
+        ? { first: cycle.first, end: Math.min(cycle.end, state.song.bars) }
+        : null,
+    setCycle(first, end) {
+      cycle = { first, end };
+      loop = true;
+      $('song-loop').ariaPressed = 'true';
+      seek(first);
+    },
+    seek,
     selectedRiff: () => selection.riffId,
+    recordInSong,
+    voiceState: voice.snapshot,
+    inlineRecording() {
+      if (!inlineTake) return null;
+      const snapshot = voice.snapshot();
+      if (snapshot.mode === 'idle') {
+        inlineTake = null;
+        if (snapshot.error) alert(snapshot.error);
+        return null;
+      }
+      return { ...inlineTake, ...snapshot };
+    },
+    takeAction(action, arg) {
+      if (!inlineTake) return;
+      return voice.takeActions[action]?.(arg);
+    },
     punchSelected: () =>
       punch(
         state.song.riffs.find((r) => r.id === selection.riffId),

@@ -148,6 +148,10 @@ export function arrangementEdits({ s, model, ensure, edit, moveTo, say }) {
     command,
     drawRiff,
     marquee,
+    clipboardLabel: () =>
+      clipboard?.length
+        ? 'Clipboard · ' + clipboard.length + (clipboard.length === 1 ? ' region' : ' regions')
+        : '',
     canPaste: () => !!clipboard?.length,
     reset: () => {
       clipboard = null;

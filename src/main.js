@@ -63,6 +63,7 @@ for (const id of ['tonic', 'scale'])
     render();
   };
 let guidedStep = null;
+let cancelPunch;
 const compact = matchMedia('(max-width:540px)');
 let firstStep = 0,
   marked = -1,
@@ -133,7 +134,7 @@ function stop() {
   marked = -1;
   grids[track].mark(-1);
 }
-function cancel() {
+function cancel(reason) {
   generation++;
   clearTimeout(timeout);
   recorder?.cancel();
@@ -145,17 +146,20 @@ function cancel() {
   pending = null;
   delete drafts[track];
   guideStart = null;
+  if (cancelPunch) {
+    const restore = cancelPunch;
+    cancelPunch = null;
+    restore(reason);
+  }
   render();
 }
 function fail(error) {
-  cancel();
-  const denied = error?.name === 'NotAllowedError';
-  message(
-    denied
+  const text =
+    error?.name === 'NotAllowedError'
       ? 'Microphone access was denied. Allow it in the browser or try the example beat.'
-      : (error?.message ?? String(error)),
-    true,
-  );
+      : (error?.message ?? String(error));
+  cancel(text);
+  message(text, true);
 }
 function takeNotes() {
   const { first, count } = pending.range;
@@ -204,6 +208,18 @@ function updateGrid() {
     busy = mode !== 'idle';
   const notes = previewPattern().tracks[track];
   grids[track].show(notes, firstStep, columns, busy, total);
+  if (pending?.events.some((e) => e.uncertain)) {
+    const range = pending.range;
+    for (const e of pending.events.filter((e) => e.uncertain)) {
+      const time = e.time - pending.offset;
+      const step =
+        range.first + Math.round(range.stepAt ? range.stepAt(time) : (time * pending.bpm) / 15);
+      const pitch = snapPitch(e.pitch, pending.root, pending.scale) - (track === 'Bass' ? 12 : 0);
+      grids[track].host
+        .querySelector('[data-step="' + step + '"][data-pitch="' + pitch + '"][aria-pressed=true]')
+        ?.classList.add('uncertain-hit');
+    }
+  }
   if (pending?.contour?.length) grids[track].trace(pending, firstStep);
   $('section').textContent = 'Bar ' + (bar + 1) + ' · ' + (firstStep === start ? '1–2' : '3–4');
   $('earlier').disabled = firstStep === 0;
@@ -379,6 +395,7 @@ function accept() {
     message('The take falls outside the grid. Move beat one or try another take.');
     return;
   }
+  cancelPunch = null;
   stop();
   firstStep = pending.range.first;
   const target = pending.range.onKeep;
@@ -401,7 +418,7 @@ function accept() {
   grids[track].fit(next.tracks[track]);
   message();
   render();
-  target?.(captured);
+  target?.(captured, next.bpm);
 }
 function makePending(raw, offset, range, latency = 0) {
   const analysis = analyzeTake(raw, track, voice, pattern.bpm ? null : range.count);
@@ -433,7 +450,12 @@ async function record(label = null, singleBar = false, punch = null) {
   message();
   stop();
   captureRange = singleBar ? { first: barStart(), count: BAR_STEPS } : fullRange();
-  if (punch) Object.assign(captureRange, { onKeep: punch.onKeep, stepAt: punch.stepAt });
+  if (punch)
+    Object.assign(captureRange, {
+      onKeep: punch.onKeep,
+      stepAt: punch.stepAt,
+      count: (punch.count ?? 1) * BAR_STEPS,
+    });
   training = label;
   mode = 'opening';
   guideStart = null;
@@ -823,7 +845,9 @@ window.addEventListener('beforeunload', (e) => {
 render();
 
 startStudio({
-  punch({ name, bpm, bars, instrument, bar, prepareAudio, stepAt, onKeep }) {
+  punch({ name, bpm, bars, instrument, bar, count, prepareAudio, stepAt, onKeep, onDiscard }) {
+    const previous = library.current;
+    const previousTrack = track;
     changePattern(() => {
       newEntry(library);
       const e = currentEntry(library);
@@ -832,9 +856,50 @@ startStudio({
     });
     document.querySelector('track-tab[value="' + instrument + '"] button').click();
     track = instrument;
+    if (onDiscard) {
+      const draftId = entry.id;
+      cancelPunch = (reason) => {
+        onDiscard(reason);
+        track = previousTrack;
+        changePattern(() => {
+          library.entries = library.entries.filter((e) => e.id !== draftId);
+          library.current = previous;
+        });
+        workspaces.delete(draftId);
+        document.querySelector('track-tab[value="' + previousTrack + '"] button').click();
+      };
+    }
     firstStep = bar * BAR_STEPS;
-    record(null, true, { prepareAudio, stepAt, onKeep });
+    record(null, true, { count, prepareAudio, stepAt, onKeep });
   },
+  snapshot() {
+    const now = transport.ctx?.currentTime ?? 0;
+    return {
+      mode,
+      bpm: pending?.bpm ?? pattern.bpm,
+      guessing: !pattern.bpm,
+      raw: playing === 'raw',
+      countdown:
+        mode === 'recording' && guideStart !== null && now < guideStart
+          ? Math.min(4, Math.ceil(((guideStart - now) * pattern.bpm) / 60))
+          : 0,
+      progress:
+        mode === 'review'
+          ? 1
+          : mode === 'recording'
+            ? Math.min(
+                1,
+                Math.max(
+                  0,
+                  ((now - (guideStart ?? recordingStart)) * (pattern.bpm ?? 120)) /
+                    (15 * captureRange.count),
+                ),
+              )
+            : 0,
+      error: $('message').textContent,
+    };
+  },
+  takeActions: { ...actions, hear: () => hear().catch(fail) },
   busy: () => !['idle', 'review'].includes(mode),
   stop: () => {
     stop();

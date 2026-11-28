@@ -33,8 +33,39 @@ export function splitRegion(s, laneId, id, at) {
       });
   }
   s.riffs.push(left, right);
+  const folder = clip.takeFolder;
+  delete clip.takeFolder;
   clip.riff = left.id;
   const c = placeClip(s, laneId, right.id, clip.bar + at);
+  if (folder) {
+    for (const [part, offset, end] of [
+      [clip, 0, at],
+      [c, at, r.bars],
+    ]) {
+      const kept = [];
+      for (const t of folder) {
+        const a = Math.max(t.bar, offset),
+          b = Math.min(t.bar + t.count, end);
+        if (a >= b) continue;
+        const notes = t.notes.flatMap((n) => {
+          const first = Math.max(n.step, a * 16),
+            last = Math.min(n.step + n.length, b * 16);
+          return first >= last
+            ? []
+            : [
+                {
+                  ...n,
+                  ...cropRamps(n, (first - n.step) / n.length, (last - n.step) / n.length),
+                  step: first - offset * 16,
+                  length: last - first,
+                },
+              ];
+        });
+        kept.push({ ...t, bar: a - offset, count: b - a, notes });
+      }
+      if (kept.length) part.takeFolder = kept;
+    }
+  }
   c.gain = clip.gain;
   if (clip.gainEnd !== undefined) {
     c.gainEnd = clip.gainEnd;
@@ -64,6 +95,20 @@ export function joinNext(s, laneId, id) {
   };
   delete joined.amChannels;
   s.riffs.push(joined);
+  if (a.takeFolder || b.takeFolder) {
+    a.takeFolder = [
+      [a, r, 0],
+      [b, next, r.bars],
+    ]
+      .flatMap(([clip, riff, offset]) =>
+        (clip.takeFolder ?? []).map((t) => ({
+          ...t,
+          bar: t.bar + offset,
+          notes: t.notes.map((n) => placedNote(n, riff, clip, offset * 16)),
+        })),
+      )
+      .slice(-16);
+  }
   a.riff = joined.id;
   a.gain = 1;
   delete a.gainEnd;

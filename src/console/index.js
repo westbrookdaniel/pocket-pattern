@@ -21,6 +21,7 @@ import { conductor } from '../sequencer/conductor.js';
 import { makeLane, placeClip, shapes } from '../studio/project.js';
 import { collectArea, pasteArea } from '../studio/area.js';
 import { cloneRegion, splitRegion, joinNext } from '../studio/regions.js';
+import { clearCells, duplicateBar, restoreRegionTake } from '../studio/song-takes.js';
 import { blankRiff } from '../studio/riff.js';
 import { consoleDemo } from '../studio/factory.js';
 import { riffControls } from './riff-controls.js';
@@ -32,6 +33,9 @@ export function consolePlayer(api) {
   const s = {
     page: 'Song',
     tool: 'Pointer',
+    armed: null,
+    captureInstrument: 'Drums',
+    jamPlayer: 0,
     selection: new Set(),
     tab: 0,
     lane: 0,
@@ -165,6 +169,10 @@ export function consolePlayer(api) {
     draw();
   }
   function edit(label, fn) {
+    if (api.inlineRecording()) {
+      say('Keep or discard the take first');
+      return false;
+    }
     const ok = api.change(label, fn);
     if (!ok) say(api.status() || 'Unable to make edit');
     return ok;
@@ -239,10 +247,17 @@ export function consolePlayer(api) {
     s.sampleId = r.notes[0]?.sampleId;
   }
   function editRiff() {
+    const origin = s.page === 'Song' ? selected() : null;
+    const channel = origin ? s.lane - owner() : 0,
+      bar = origin ? s.bar - origin.bar : 0;
     const r = atRiff() ?? riff();
     if (!r) return createRiff();
     s.riffId = r.id;
     go('Riff');
+    if (origin && s.page === 'Riff') {
+      ui.chooseChannel(channel, bar);
+      ui.riffPage(bar);
+    }
   }
   function createRiff() {
     surfaceUI.form(
@@ -321,22 +336,25 @@ export function consolePlayer(api) {
       placeClip(p, p.lanes[s.lane].id, r.id, s.bar);
     });
   }
+  function notesInRange(r, a, at) {
+    return r.notes.filter(
+      (n) =>
+        n.instrument === s.inst &&
+        (n.channel ?? 0) === (s.channel ?? 0) &&
+        (s.inst !== 'Sample' || n.sampleId === s.sampleId) &&
+        n.pitch >= Math.min(a.pitch, s.pitch) &&
+        n.pitch <= Math.max(a.pitch, s.pitch) &&
+        n.step <= Math.max(a.at, at) &&
+        n.step + n.length > Math.min(a.at, at),
+    );
+  }
   function remove() {
     if (s.page === 'Riff') {
       if (s.noteAnchor) {
         const r = riff(),
           at = s.riffBar * 16 + s.step,
           a = s.noteAnchor;
-        const selected = r.notes.filter(
-          (n) =>
-            n.instrument === s.inst &&
-            (n.channel ?? 0) === (s.channel ?? 0) &&
-            (s.inst !== 'Sample' || n.sampleId === s.sampleId) &&
-            n.pitch >= Math.min(a.pitch, s.pitch) &&
-            n.pitch <= Math.max(a.pitch, s.pitch) &&
-            n.step <= Math.max(a.at, at) &&
-            n.step + n.length > Math.min(a.at, at),
-        );
+        const selected = notesInRange(r, a, at);
         const indices = new Set(selected.map((n) => r.notes.indexOf(n)));
         if (indices.size)
           edit('delete selected notes', (p) => {
@@ -838,11 +856,9 @@ export function consolePlayer(api) {
               ['Drums', 'Bass', 'Lead', 'Keys', 'Pad', 'Pluck'].map((instrument) => [
                 instrument,
                 () => {
-                  const lane = model().lanes[owner()].id,
-                    channel = s.lane - owner(),
-                    offset = s.bar - c.bar;
-                  advanced('Voice');
-                  api.punch(c.riff, offset, instrument, channel, { lane, id: c.id });
+                  s.armed = s.lane;
+                  s.captureInstrument = instrument;
+                  api.recordInSong(s.lane, s.bar, 1, instrument);
                 },
               ]),
             ),
@@ -965,6 +981,7 @@ export function consolePlayer(api) {
   }
   function reset() {
     regions.reset();
+    s.armed = s.cellRange = s.rulerBar = null;
     s.tool = 'Pointer';
     s.riffId = null;
     s.sampleId = null;
@@ -993,6 +1010,12 @@ export function consolePlayer(api) {
     else context();
   }
   function panelPlay() {
+    if (api.inlineRecording()) return record();
+    if (!panel && s.page === 'Jam' && api.jam.sounding()) {
+      if (api.jam.isRecording()) return record();
+      api.stop();
+      return api.jam.discard();
+    }
     if (recorder.active()) return recorder.finish();
     if (api.canLeave()) api.play(Math.min(s.bar, model().bars - 1));
   }
@@ -1088,6 +1111,7 @@ export function consolePlayer(api) {
       if (s.page === 'Song') {
         const lane = clamp(s.lane + dy, 0, s.world ? 23 : 27);
         const bar = clamp(s.bar + dx, 0, maxBars - 1);
+        s.cellRange = s.rulerBar = null;
         s.keyboardAnchor = extend ? (s.keyboardAnchor ?? { lane: s.lane, bar: s.bar }) : null;
         const start = s.keyboardAnchor ?? { lane, bar };
         regions.marquee(start.lane, start.bar, lane, bar, false);
@@ -1109,7 +1133,8 @@ export function consolePlayer(api) {
     s.slot = s.bank * 15;
     draw();
   }
-  function trackClick(lane, bar, act, shift = false) {
+  function trackClick(lane, bar, act, shift = false, tool = s.tool) {
+    s.cellRange = s.rulerBar = null;
     s.keyboardAnchor = null;
     moveTo(lane, bar);
     if (!act) return;
@@ -1126,26 +1151,54 @@ export function consolePlayer(api) {
       return draw();
     }
     if (!shift) s.selection.clear();
-    if (s.tool === 'Pencil') {
+    if (tool === 'Pencil') {
       paste();
       if (selected()) s.selection.add(selected().id);
     }
     draw();
   }
+  let savedTool;
+  window.addEventListener('keydown', (e) => {
+    if (
+      e.key !== 'Meta' ||
+      e.repeat ||
+      savedTool ||
+      panel ||
+      surfaceUI.menu ||
+      !['Song', 'Riff'].includes(s.page) ||
+      e.target.closest?.('input,select,textarea,dialog')
+    )
+      return;
+    savedTool = s.tool;
+    s.tool = s.tool === 'Pointer' ? 'Pencil' : 'Pointer';
+    draw();
+  });
+  function releaseTool() {
+    if (!savedTool) return;
+    s.tool = savedTool;
+    savedTool = null;
+    draw();
+  }
+  window.addEventListener('keyup', (e) => {
+    if (e.key === 'Meta') releaseTool();
+  });
+  window.addEventListener('blur', releaseTool);
   let noteClipboard;
   function editNote(pitch, step, index, dy, dx, resize, copy) {
     s.noteAnchor = null;
     const r = riff(),
-      at = s.riffBar * 16 + step,
+      at = step,
       old = r.notes[index];
     if (!old && s.tool === 'Pointer') {
       s.pitch = pitch;
-      s.step = step;
+      s.step = step % 16;
+      s.riffBar = Math.floor(step / 16);
       return draw();
     }
     if (!dx && !dy && old) {
       s.pitch = pitch;
-      s.step = step;
+      s.step = step % 16;
+      s.riffBar = Math.floor(step / 16);
       api.audition(old);
       return draw();
     }
@@ -1186,50 +1239,143 @@ export function consolePlayer(api) {
     draw();
   }
   function noteCommand(key) {
-    const selectedNote = note();
-    if ((key === 'c' || key === 'x') && selectedNote) {
-      noteClipboard = { owner: model().id, note: structuredClone(selectedNote) };
+    const r = riff();
+    if (!r) return;
+    const at = s.riffBar * 16 + s.step;
+    const picked = s.noteAnchor ? notesInRange(r, s.noteAnchor, at) : note() ? [note()] : [];
+    if (key === 'c' || key === 'x') {
+      if (!picked.length) return;
+      noteClipboard = { owner: model().id, notes: structuredClone(picked) };
       if (key === 'x') remove();
       return;
     }
-    const src =
-      key === 'd' ? selectedNote : noteClipboard?.owner === model().id ? noteClipboard.note : null;
-    if (!src) return;
-    const step = key === 'd' ? src.step + src.length : s.riffBar * 16 + s.step;
-    const n = {
-      ...structuredClone(src),
+    const notes =
+      key === 'd' ? picked : noteClipboard?.owner === model().id ? noteClipboard.notes : [];
+    if (!notes.length) return;
+    const first = Math.min(...notes.map((n) => n.step)),
+      low = Math.min(...notes.map((n) => n.pitch));
+    const dx = key === 'd' ? Math.max(...notes.map((n) => n.step + n.length)) - first : at - first;
+    const dy = key === 'd' ? 0 : s.pitch - low;
+    const copies = notes.map((n) => ({
+      ...structuredClone(n),
       channel: s.channel ?? 0,
-      pitch: key === 'd' ? src.pitch : s.pitch,
-      step,
-    };
-    if (step + n.length > riff().bars * 16) return say('The note needs more room in this riff.');
+      step: n.step + dx,
+      pitch: n.pitch + dy,
+    }));
+    if (copies.some((n) => n.step + n.length > r.bars * 16 || n.pitch > 127))
+      return say('The notes need more room in this riff.');
     if (
-      edit('copy note', (p) => {
-        const notes = p.riffs.find((r) => r.id === riff().id).notes;
-        if (
-          notes.some(
-            (q) =>
-              q.pitch === n.pitch &&
-              q.instrument === n.instrument &&
-              (q.channel ?? 0) === n.channel &&
-              q.step < n.step + n.length &&
-              n.step < q.step + q.length,
+      edit('copy notes', (song) => {
+        const dest = song.riffs.find((q) => q.id === r.id);
+        for (const n of copies) {
+          if (
+            dest.notes.some(
+              (q) =>
+                q.instrument === n.instrument &&
+                (q.channel ?? 0) === n.channel &&
+                q.pitch === n.pitch &&
+                q.step < n.step + n.length &&
+                n.step < q.step + q.length,
+            )
           )
-        )
-          throw Error('A note already occupies those steps.');
-        notes.push(n);
+            throw Error('A note already occupies those steps.');
+          dest.notes.push(n);
+        }
       })
     ) {
+      const n = copies[0];
+      s.noteAnchor = null;
       s.inst = n.instrument;
       s.sampleId = n.sampleId;
-      s.riffBar = Math.floor(step / 16);
-      s.step = step % 16;
+      s.riffBar = Math.floor(n.step / 16);
+      s.step = n.step % 16;
+      s.pitch = n.pitch;
+      s.oct = Math.floor(n.pitch / 12);
       api.audition(n);
       draw();
     }
   }
+  function armLane(lane) {
+    if (api.inlineRecording() || lane >= laneCount) return;
+    s.armed = s.armed === lane ? null : lane;
+    const item = clipAt(model(), lane, s.bar);
+    const r = model().riffs.find((r) => r.id === item?.riff);
+    s.captureInstrument =
+      r?.notes.find(
+        (n) =>
+          (n.channel ?? 0) === lane - ownerAt(model(), lane, s.bar) && n.instrument !== 'Sample',
+      )?.instrument ?? 'Drums';
+    moveTo(lane, s.bar);
+  }
+  function repeatBar(lane, bar) {
+    let copy;
+    if (
+      edit('duplicate bar', (song) => {
+        copy = duplicateBar(song, lane, bar);
+      })
+    ) {
+      s.selection = new Set([copy.id]);
+      s.cellRange = null;
+      s.rulerBar = bar + 1;
+      moveTo(lane, bar + 1);
+    }
+  }
+  function clearRange() {
+    const a = s.cellRange ?? { lane: s.lane, bar: s.bar };
+    edit('clear bars', (song) =>
+      clearCells(
+        song,
+        Math.min(a.lane, s.lane),
+        Math.max(a.lane, s.lane),
+        Math.min(a.bar, s.bar),
+        Math.max(a.bar, s.bar),
+      ),
+    );
+    s.selection.clear();
+    s.cellRange = s.keyboardAnchor = null;
+  }
+  function regionTakes() {
+    const c = selected(),
+      lane = owner();
+    const takes =
+      c?.takeFolder?.filter((t) => t.notes || model().riffs.some((r) => r.id === t.riff)) ?? [];
+    if (!takes.length) return;
+    menu(
+      'Region takes',
+      takes
+        .map((t, i) => [
+          'Take ' + (i + 1) + ' · ' + t.instrument + ' · Bar ' + (c.bar + t.bar + 1),
+          () =>
+            edit('restore region take', (song) => {
+              const clip = song.lanes[lane].clips.find((q) => q.id === c.id);
+              restoreRegionTake(song, lane, clip, t);
+            }),
+        ])
+        .reverse(),
+    );
+  }
   function record() {
     const here = panel ? api.page() : s.page;
+    if (here === 'Song') {
+      const current = api.inlineRecording();
+      if (current)
+        return api.takeAction(
+          current.mode === 'review' ? 'accept' : current.mode === 'recording' ? 'finish' : 'cancel',
+        );
+      const lane = s.armed ?? s.lane,
+        range = api.cycleRange();
+      const cycle =
+        s.cellRange && lane === s.lane && s.cellRange.lane === lane
+          ? { first: Math.min(s.bar, s.cellRange.bar), end: Math.max(s.bar, s.cellRange.bar) + 1 }
+          : range && s.bar >= range.first && s.bar < range.end
+            ? range
+            : null;
+      if (lane >= laneCount) return say('Select an instrument channel to record.');
+      if (s.armed === null) armLane(lane);
+      const first = cycle?.first ?? s.bar;
+      moveTo(lane, first);
+      return api.recordInSong(lane, first, cycle ? cycle.end - first : 1, s.captureInstrument);
+    }
     if (here === 'Jam')
       return Promise.resolve(api.jamRecord()).then((result) => {
         if (result === 'saved') go('Song');
@@ -1255,9 +1401,10 @@ export function consolePlayer(api) {
     optionActions,
     editNote,
     selectNotes(pitch, step, endPitch, endStep, extend) {
-      if (!extend || !s.noteAnchor) s.noteAnchor = { pitch, at: s.riffBar * 16 + step };
+      if (!extend || !s.noteAnchor) s.noteAnchor = { pitch, at: step };
       s.pitch = endPitch;
-      s.step = endStep;
+      s.step = endStep % 16;
+      s.riffBar = Math.floor(endStep / 16);
       draw();
       songScreen.root.querySelector('.work-roll [data-step][aria-pressed=true]')?.focus();
     },
@@ -1311,10 +1458,13 @@ export function consolePlayer(api) {
     envelope,
     plotPoint,
     curveAction,
-    chooseChannel: (i) => {
+    chooseChannel: (i, bar = s.riffBar) => {
       s.noteAnchor = null;
       s.channel = i;
-      const n = riff()?.notes.find((n) => (n.channel ?? 0) === i);
+      const n = riff()?.notes.find(
+        (n) => (n.channel ?? 0) === i && n.step < (bar + 1) * 16 && n.step + n.length > bar * 16,
+      );
+      s.step = n ? Math.max(0, n.step - bar * 16) : 0;
       if (n) {
         s.inst = n.instrument;
         s.pitch = n.pitch;
@@ -1343,6 +1493,9 @@ export function consolePlayer(api) {
       s.noteAnchor = null;
       s.riffBar = clamp(b, 0, (riff()?.bars ?? 1) - 1);
       draw();
+      const scroll = songScreen.root.querySelector('.work-grid-scroll');
+      const cell = scroll?.querySelector('[data-step="' + s.riffBar * 16 + '"]');
+      if (cell) scroll.scrollLeft = s.riffBar * 16 * cell.getBoundingClientRect().width;
     },
   };
   editorController(open);
@@ -1356,7 +1509,13 @@ export function consolePlayer(api) {
     tool: run((tool) => {
       s.tool = tool;
     }),
-    editors: () => menu('Editors', Object.entries(ui.devices)),
+    editors: () =>
+      menu(
+        'Editors',
+        Object.entries(ui.devices).filter(
+          ([name]) => name !== 'Video track' || !matchMedia('(max-width:700px)').matches,
+        ),
+      ),
     home: run(() => {
       if (api.canLeave()) {
         moveTo(s.lane, 0);
@@ -1368,6 +1527,36 @@ export function consolePlayer(api) {
     redo: run(() => api.button('project-redo')),
     cycle: run(() => api.button('song-loop')),
     looping: api.looping,
+    arm: run(armLane),
+    repeatBar: run(repeatBar),
+    clearRange: run(clearRange),
+    regionTakes: run(regionTakes),
+    chooseCapture: run(() =>
+      menu(
+        'Record instrument',
+        ['Drums', 'Lead', 'Bass', 'Keys', 'Pad', 'Pluck'].map((k) => [
+          k,
+          () => {
+            s.captureInstrument = k;
+          },
+        ]),
+      ),
+    ),
+    takeAction: run(api.takeAction),
+    seekBar: run((bar) => {
+      if (api.inlineRecording()) return;
+      s.rulerBar = bar;
+      s.cellRange = null;
+      moveTo(s.lane, bar);
+      api.seek(Math.min(bar, model().bars - 1));
+    }),
+    setCycle: run((first, end) => {
+      if (api.inlineRecording()) return;
+      s.rulerBar = first;
+      s.cellRange = null;
+      moveTo(s.lane, first);
+      api.setCycle(first, end);
+    }),
     recording: () =>
       recorder.active() ||
       api.jam.isRecording() ||
@@ -1376,7 +1565,7 @@ export function consolePlayer(api) {
       ctl('record').classList.contains('recording'),
     drawRiff: run((lane, first, last) => regions.drawRiff(lane, first, last, riff())),
     marquee: run((...args) => {
-      s.keyboardAnchor = null;
+      s.cellRange = s.keyboardAnchor = { lane: args[0], bar: args[1] };
       regions.marquee(...args);
     }),
     mode: (i) => go(tabs[i]),
@@ -1412,7 +1601,21 @@ export function consolePlayer(api) {
       clock = conductor(p);
       lastSong = p;
     }
-    s.playhead = pos;
+    s.take = api.inlineRecording();
+    s.jamRunning = !panel && s.page === 'Jam' && api.jam.sounding();
+    s.jamTime = s.jamRunning ? api.jam.elapsed() : null;
+    s.jamBeat = s.jamRunning ? api.jam.beat() : -1;
+    s.cycle = api.cycleRange();
+    s.playhead = s.take ? s.take.first + s.take.progress * s.take.count : pos;
+    s.voiceDisplay = panel && api.page() === 'Voice' ? api.voiceState() : null;
+    s.hasTakes = Boolean(selected()?.takeFolder?.length);
+    const copied = noteClipboard?.owner === p.id ? noteClipboard.notes.length : 0;
+    s.clipboardLabel =
+      s.page === 'Riff'
+        ? copied
+          ? 'Clipboard · ' + copied + (copied === 1 ? ' note' : ' notes')
+          : ''
+        : regions.clipboardLabel();
     const status =
       performance.now() < messageUntil
         ? message
@@ -1459,6 +1662,7 @@ export function consolePlayer(api) {
         gamepad(now);
         if (
           (panel && ['Voice', 'Samples'].includes(api.page())) ||
+          s.take ||
           recorder.active() ||
           api.position() !== null ||
           s.page === 'Jam' ||
@@ -1530,13 +1734,28 @@ export function consolePlayer(api) {
     if (!editingText && !surfaceUI.menu && !panel && !document.querySelector('dialog[open]')) {
       const k = e.key.toLowerCase();
       if (
+        s.page === 'Song' &&
+        (s.cellRange || s.rulerBar === s.bar) &&
+        ['delete', 'backspace'].includes(k) &&
+        s.lane < laneCount
+      ) {
+        e.preventDefault();
+        run(clearRange)();
+        return;
+      }
+      if (
         ['Song', 'Riff'].includes(s.page) &&
         (e.metaKey || e.ctrlKey) &&
         !e.altKey &&
         ['x', 'c', 'v', 'd'].includes(k)
       ) {
         e.preventDefault();
-        if (!e.repeat) run(() => (s.page === 'Song' ? regions.command(k) : noteCommand(k)))();
+        if (!e.repeat)
+          run(() => {
+            if (s.page === 'Song' && k === 'd' && s.rulerBar === s.bar)
+              return repeatBar(s.lane, s.bar);
+            return s.page === 'Song' ? regions.command(k) : noteCommand(k);
+          })();
         return;
       }
       if (
@@ -1749,6 +1968,7 @@ export function consolePlayer(api) {
     if (s.page === 'Riff' && note) {
       s.pitch = Number(note[1]);
       s.step = (Number(note[2]) - 1) % 16;
+      s.riffBar = Math.floor((Number(note[2]) - 1) / 16);
     }
     surfaceUI.anchor({ x: e.clientX, y: e.clientY });
     context();

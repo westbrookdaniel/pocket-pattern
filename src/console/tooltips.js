@@ -11,11 +11,12 @@ const help = {
   'Edit envelope graph': 'Click to add a point or move the selected envelope point.',
   'Move sample marker': 'Click the waveform to move the active sample marker.',
   'Sample palette': 'Choose a sound from the project sample bank.',
-  'Cycle playback': 'Repeat the song from the chosen start bar.',
+  'Cycle playback': 'Repeat the highlighted range. Drag the ruler to choose bars.',
   'Open editor': 'Switch instruments and editors. Use ⌘/Ctrl K to find a command.',
   'Riff library': 'Choose a riff to place on the song track. L opens the library.',
-  Pointer: 'Select or drag a region. Shift extends a selection. Press 1 to switch.',
-  Pencil: 'Draw a region or note by dragging across cells. Press 2 to switch.',
+  Pointer:
+    'Drag a region to move it or drag empty cells to select. Hold ⌘ for Pencil. Press 1 to switch.',
+  Pencil: 'Drag to draw a region or note. Hold ⌘ for Pointer. Press 2 to switch.',
   'World view': 'Zoom out to see the whole arrangement.',
   'Screen menu': 'Open actions for this editor. Type to find a command.',
   'Set tempo': 'Change the song speed in beats per minute.',
@@ -31,6 +32,7 @@ const help = {
   'Jam menu': 'Record a performance, assign pads, or change player settings.',
 };
 const recording = {
+  Song: 'Record a bar on the armed channel. Drag the ruler to choose a longer take.',
   Jam: 'Start or keep a beat-synced pad performance.',
   Riff: 'Record notes into the selected riff.',
   CD: 'Mark the beginning or end of a sample from the source.',
@@ -88,13 +90,19 @@ export function cursorHelp() {
     if (el.matches('.song-row button'))
       message = el.dataset.clip
         ? nativeTitle + ' · Drag to move. Option/Alt-drag copies.'
-        : label + ' · Draw with the pencil tool.';
+        : el.classList.contains('repeat-bar')
+          ? 'Repeat the previous bar here.'
+          : label + ' · Drag to select cells or switch to Pencil to draw.';
     if (el.matches('.work-roll [data-step]'))
       message = label + ' · Shift + arrows selects. Delete clears.';
     if (el.matches('.work-roll .piano-white,.work-roll .piano-black'))
       message = 'Preview this pitch without placing a note.';
     if (el.matches('.song-labels button'))
-      message = (nativeTitle || label) + ' · Select this channel at the current bar.';
+      message =
+        (nativeTitle || label) +
+        (+el.dataset.lane < 24
+          ? ' · Click to arm or disarm recording.'
+          : ' · Select this automation lane.');
     if (el.matches('.work-cues [data-layer]'))
       message = label + ' · Choose a scene or effect at this bar.';
     if (el.closest('.parameter-rack'))

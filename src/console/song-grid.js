@@ -42,6 +42,10 @@ export function songGrid(host, actions, image) {
   const head = document.createElement('i');
   head.className = 'song-playhead';
   space.append(head);
+  const takeRegion = document.createElement('i');
+  takeRegion.className = 'recorded-region';
+  takeRegion.hidden = true;
+  space.append(takeRegion);
   const overview = document.createElement('canvas');
   overview.className = 'song-overview';
   overview.setAttribute('aria-label', 'Song overview: click to move the cursor');
@@ -113,7 +117,27 @@ export function songGrid(host, actions, image) {
     ruler.style.setProperty('--offset', left * width - viewport.scrollLeft + 'px');
     head.hidden = state.playhead == null;
     if (!head.hidden) head.style.left = state.playhead * width + 'px';
-    const key = [left, top, right, bottom, width, height].join(':');
+    const take = state.take;
+    takeRegion.hidden = !take;
+    if (take)
+      Object.assign(takeRegion.style, {
+        left: take.first * width + 'px',
+        top: take.lane * height + 'px',
+        height: height + 'px',
+        width: Math.max(3, take.progress * take.count * width) + 'px',
+      });
+    host.dataset.tool = state.tool;
+    const key = [
+      left,
+      top,
+      right,
+      bottom,
+      width,
+      height,
+      state.armed,
+      state.cycle?.first,
+      state.cycle?.end,
+    ].join(':');
     const origin = state.anchor ?? state.keyboardAnchor;
     const anchor = origin ? [origin.lane, origin.bar, state.lane, state.bar].join(':') : '';
     if (windowKey !== key || song !== paintedSong || anchorKey !== anchor) {
@@ -138,6 +162,10 @@ export function songGrid(host, actions, image) {
         if (!state.world && b % 4 !== 0) tick.textContent = String(b + 1);
         tick.classList.toggle('measure', b % 4 === 0);
         if (tick.textContent && b % 4 === 0) lettering(tick, digits(b + 1), true);
+        tick.classList.toggle(
+          'cycled',
+          Boolean(state.cycle && b >= state.cycle.first && b < state.cycle.end),
+        );
         ticks.append(tick);
       }
       for (let lane = top; lane < bottom; lane++) {
@@ -155,6 +183,11 @@ export function songGrid(host, actions, image) {
           '--channel-level',
           Math.round(100 * (song.lanes[lane]?.mix.volume ?? 0)) + '%',
         );
+        if (!master) {
+          head.setAttribute('aria-pressed', String(state.armed === lane));
+          head.title += ' · Arm for recording';
+          head.classList.toggle('armed', state.armed === lane);
+        }
         heads.append(head);
         const row = document.createElement('div');
         row.className = 'song-row';
@@ -188,6 +221,16 @@ export function songGrid(host, actions, image) {
               label.textContent = item.r.name;
               cell.append(glyph, label);
             }
+          } else if (
+            !master &&
+            b > 0 &&
+            layout[lane]?.[b - 1]?.owner === lane &&
+            b === layout[lane].length
+          ) {
+            cell.classList.add('repeat-bar');
+            cell.title = 'Duplicate last bar';
+            cell.ariaDescription = cell.title;
+            cell.textContent = '+';
           } else if (master) {
             const value = masterText(song.master, lane, b);
             if (value !== null) {
@@ -236,8 +279,15 @@ export function songGrid(host, actions, image) {
     }
     const next = cells.children[state.lane - top]?.children[state.bar - left];
     if (selected !== next) {
+      selected?.querySelector('.cursor-tool')?.remove();
       selected?.removeAttribute('aria-current');
       next?.setAttribute('aria-current', 'true');
+      if (next && !state.world) {
+        const glyph = document.createElement('i');
+        glyph.className = 'cursor-tool';
+        glyph.ariaHidden = 'true';
+        next.append(glyph);
+      }
       selected = next;
     }
     const previous = labels.querySelector('[aria-current]');
@@ -331,6 +381,7 @@ export function songGrid(host, actions, image) {
   viewport.addEventListener(
     'touchmove',
     (e) => {
+      if (marquee && e.touches.length === 1) e.preventDefault();
       if (!pinch || e.touches.length !== 2) return;
       e.preventDefault();
       const { d, x, y } = fingers(e.touches);
@@ -350,7 +401,9 @@ export function songGrid(host, actions, image) {
       suppress = false;
       return;
     }
-    if (cell) actions.track(...locate(cell), true, e.shiftKey);
+    if (cell?.classList.contains('repeat-bar') && state.tool === 'Pointer' && !e.metaKey)
+      return actions.repeatBar(+cell.dataset.lane, +cell.dataset.bar - 1);
+    if (cell) actions.track(...locate(cell), true, e.shiftKey, state.tool);
   };
   cells.ondblclick = (e) => {
     if (e.target.closest('[data-instrument]')) actions.edit();
@@ -367,8 +420,9 @@ export function songGrid(host, actions, image) {
     suppress = false;
     const b = under(e);
     if (!b || e.button || b.dataset.clip || +b.dataset.lane >= 24) return;
-    if (e.pointerType === 'touch' && state.tool !== 'Pencil') return;
-    marquee = { cell: locate(b), add: e.shiftKey, pencil: state.tool === 'Pencil' };
+    const pencil = state.tool === 'Pencil';
+    if (e.pointerType === 'touch' && !pencil) return;
+    marquee = { cell: locate(b), add: e.shiftKey, pencil };
     b.setPointerCapture(e.pointerId);
   });
   cells.addEventListener('pointermove', (e) => {
@@ -450,8 +504,20 @@ export function songGrid(host, actions, image) {
       x,
       y,
       timer: setTimeout(() => {
-        actions.track(...locate(cell), false);
-        actions.menu({ x, y, touch: true });
+        if (!cell.dataset.clip && +cell.dataset.lane < 24) {
+          marquee = { cell: locate(cell), add: false, pencil: false };
+          cell.setPointerCapture(e.pointerId);
+          box.hidden = false;
+          Object.assign(box.style, {
+            left: cell.dataset.bar * width + 'px',
+            top: cell.dataset.lane * height + 'px',
+            width: width + 'px',
+            height: height + 'px',
+          });
+        } else {
+          actions.track(...locate(cell), false);
+          actions.menu({ x, y, touch: true });
+        }
         releaseHold();
       }, 500),
     };
@@ -517,15 +583,52 @@ export function songGrid(host, actions, image) {
       return;
     }
   };
-  ruler.onclick = (e) => {
-    const b = Math.floor(
-      (viewport.scrollLeft + e.clientX - ruler.getBoundingClientRect().left) / width,
+  let rulerStart;
+  const rulerBar = (e) =>
+    Math.max(
+      0,
+      Math.min(
+        song.bars - 1,
+        Math.floor((viewport.scrollLeft + e.clientX - ruler.getBoundingClientRect().left) / width),
+      ),
     );
-    actions.track(state.lane, b, false);
+  ruler.title = 'Click to seek · drag to cycle bars';
+  ruler.removeAttribute('aria-hidden');
+  ruler.setAttribute('aria-label', 'Song ruler');
+  ruler.onpointerdown = (e) => {
+    if (e.button || state.take) return;
+    rulerStart = rulerBar(e);
+    ruler.setPointerCapture(e.pointerId);
+  };
+  ruler.onpointermove = (e) => {
+    if (rulerStart == null) return;
+    const bar = rulerBar(e),
+      left = Math.floor(viewport.scrollLeft / width);
+    Array.from(ruler.children).forEach((el, i) =>
+      el.classList.toggle(
+        'cycle-preview',
+        left + i >= Math.min(bar, rulerStart) && left + i <= Math.max(bar, rulerStart),
+      ),
+    );
+  };
+  ruler.onpointercancel = () => {
+    rulerStart = null;
+    ruler.querySelectorAll('.cycle-preview').forEach((el) => el.classList.remove('cycle-preview'));
+  };
+  ruler.onpointerup = (e) => {
+    if (rulerStart == null) return;
+    const first = rulerStart,
+      last = rulerBar(e);
+    ruler.onpointercancel();
+    if (first === last && !e.shiftKey) actions.seekBar(last);
+    else actions.setCycle(Math.min(first, last), Math.max(first, last) + 1);
   };
   labels.onclick = (e) => {
     const head = e.target.closest('button');
-    if (head) actions.track(Number(head.dataset.lane), state.bar, false);
+    if (head)
+      +head.dataset.lane < 24
+        ? actions.arm(+head.dataset.lane)
+        : actions.track(+head.dataset.lane, state.bar, false);
   };
   return {
     update(next, s) {

@@ -119,12 +119,28 @@ export async function checkEditing(page) {
   );
   await note(4).click();
   for (let i = 0; i < 6; i++) await page.keyboard.press('Shift+ArrowRight');
-  await page.keyboard.press('Backspace');
+  await cmd('x');
   assert.ok(
     !(await data()).riffs
       .find((r) => r.id === original.riff)
       .notes.some((n) => n.pitch === pitch && [3, 9].includes(n.step)),
   );
+  // Paste both notes into the following bar with their spacing and lengths intact.
+  await note(17).click();
+  await cmd('v');
+  const pasted = (await data()).riffs.find((r) => r.id === original.riff).notes;
+  assert.ok(
+    [16, 22].every((step) =>
+      pasted.some((n) => n.pitch === pitch && n.step === step && n.length === 5),
+    ),
+  );
+  await cmd('z');
+  await cmd('z');
+  await note(4).click();
+  for (let i = 0; i < 6; i++) await page.keyboard.press('Shift+ArrowRight');
+  await page.keyboard.press('Backspace');
+  const cleared = (await data()).riffs.find((r) => r.id === original.riff).notes;
+  assert.ok(!cleared.some((n) => n.pitch === pitch && [3, 9].includes(n.step)));
   await cmd('z');
   await cmd('z');
   await cmd('z');

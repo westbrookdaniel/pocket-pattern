@@ -36,11 +36,36 @@ export function pianoDeck(host, ui) {
   shell.append(channelBank, octaves, scroll);
   part.append(shell, nav, channels);
   scroll.append(grid);
+  const steps = riff.bars * 16;
+  grid.style.setProperty('--steps', steps);
+  if (s.noteWidth) grid.style.setProperty('--note-width', s.noteWidth + 'px');
   grid.append(element('b', '', 'Pitch'));
-  for (let i = 0; i < 16; i++) grid.append(element('b', '', i % 4 === 0 ? String(i / 4 + 1) : '·'));
+  for (let i = 0; i < steps; i++)
+    grid.append(
+      element(
+        'b',
+        i % 16 === 0 ? 'bar-start' : '',
+        i % 16 === 0 ? i / 16 + 1 + '.1' : i % 4 === 0 ? String((i % 16) / 4 + 1) : '·',
+      ),
+    );
   const cell = (x, y) => document.elementFromPoint(x, y)?.closest('.work-roll [data-step]');
-  let gesture,
+  let holdTimer,
+    gesture,
     suppress = false;
+  const noteAt = new Map();
+  riff.notes.forEach((n, index) => {
+    if (
+      n.instrument !== s.inst ||
+      (n.channel ?? 0) !== (s.channel ?? 0) ||
+      (s.inst === 'Sample' && n.sampleId !== s.sampleId) ||
+      Math.floor(n.pitch / 12) !== s.oct
+    )
+      return;
+    for (let step = n.step; step < n.step + n.length; step++) {
+      const k = n.pitch * steps + step;
+      if (!noteAt.has(k)) noteAt.set(k, index);
+    }
+  });
   for (let pitch = Math.min(127, s.oct * 12 + 11); pitch >= s.oct * 12; pitch--) {
     const k = control(
       grid,
@@ -49,31 +74,22 @@ export function pianoDeck(host, ui) {
       'Audition pitch ' + pitch,
     );
     k.className = pitches[pitch % 12].length === 2 ? 'piano-black' : 'piano-white';
-    for (let i = 0; i < 16; i++) {
-      const at = s.riffBar * 16 + i;
-      const index = riff.notes.findIndex(
-        (n) =>
-          n.pitch === pitch &&
-          n.instrument === s.inst &&
-          (n.channel ?? 0) === (s.channel ?? 0) &&
-          (s.inst !== 'Sample' || n.sampleId === s.sampleId) &&
-          n.step <= at &&
-          n.step + n.length > at,
-      );
+    for (let at = 0; at < steps; at++) {
+      const index = noteAt.get(pitch * steps + at) ?? -1;
       const n = riff.notes[index];
       const b = control(
         grid,
-        n?.step === at ? String((n.channel ?? 0) + 1).padStart(2, '0') : '',
+        n?.step === at ? String(Math.round((n.velocity ?? 0.8) * 127)) : '',
         (e) => {
           if (suppress && e.detail) {
             suppress = false;
             return;
           }
-          if (e.shiftKey) return ui.selectNotes(s.pitch, s.step, pitch, i, true);
-          ui.editNote(pitch, i, index, 0, 0, false, false);
+          if (e.shiftKey) return ui.selectNotes(s.pitch, s.riffBar * 16 + s.step, pitch, at, true);
+          ui.editNote(pitch, at, index, 0, 0, false, false);
         },
         'Note ' + pitch + ' step ' + (at + 1),
-        s.pitch === pitch && s.step === i,
+        s.pitch === pitch && s.riffBar * 16 + s.step === at,
       );
       if (s.noteAnchor) {
         const { pitch: anchor, at: first } = s.noteAnchor,
@@ -86,23 +102,29 @@ export function pianoDeck(host, ui) {
             at <= Math.max(first, last),
         );
       }
-      b.tabIndex = s.pitch === pitch && s.step === i ? 0 : -1;
-      b.dataset.step = i;
+      b.tabIndex = s.pitch === pitch && s.riffBar * 16 + s.step === at ? 0 : -1;
+      if (b.tabIndex === 0) {
+        const badge = element('i', 'cursor-tool');
+        badge.ariaHidden = 'true';
+        b.append(badge);
+      }
+      b.dataset.step = at;
+      b.classList.toggle('bar-start', at % 16 === 0);
       b.dataset.pitch = pitch;
       b.dataset.index = index;
-      if (n) b.className = 'piano-note' + (n.step + n.length - 1 === at ? ' note-end' : '');
+      if (n) b.className += ' piano-note' + (n.step + n.length - 1 === at ? ' note-end' : '');
       if (n) {
         b.style.setProperty('--velocity', String(n.velocity ?? 0.8));
         if (b.textContent) {
           const index = element('span', 'note-index', b.textContent);
-          b.replaceChildren(index);
+          b.replaceChildren(index, ...b.querySelectorAll('.cursor-tool'));
         }
       }
     }
   }
   grid.onpointerdown = (e) => {
     const b = e.target.closest('[data-step]');
-    if (!b || e.button !== 0) return;
+    if (!b || e.button !== 0 || !e.isPrimary) return;
     const rect = b.getBoundingClientRect();
     gesture = {
       index: +b.dataset.index,
@@ -110,26 +132,67 @@ export function pianoDeck(host, ui) {
       step: +b.dataset.step,
       resize: b.classList.contains('note-end') && e.clientX > rect.right - rect.width * 0.32,
       copy: e.altKey,
+      pan: e.pointerType === 'touch' && +b.dataset.index < 0 && s.tool === 'Pointer',
+      left: scroll.scrollLeft,
+      top: scroll.scrollTop,
       x: e.clientX,
       y: e.clientY,
     };
+    clearTimeout(holdTimer);
+    if (gesture.pan)
+      holdTimer = setTimeout(() => {
+        if (gesture && !gesture.moved) gesture.pan = false;
+      }, 380);
     suppress = false;
     b.setPointerCapture(e.pointerId);
   };
   grid.onpointermove = (e) => {
     if (!gesture) return;
+    if (gesture.pan && Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) > 4) {
+      gesture.moved = true;
+      clearTimeout(holdTimer);
+      scroll.scrollLeft = gesture.left + gesture.x - e.clientX;
+      scroll.scrollTop = gesture.top + gesture.y - e.clientY;
+      return;
+    }
     const dest = cell(e.clientX, e.clientY);
     for (const el of grid.querySelectorAll('.drop-note')) el.classList.remove('drop-note');
     dest?.classList.add('drop-note');
+    if (
+      dest &&
+      gesture.index < 0 &&
+      s.tool === 'Pointer' &&
+      Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) > 4
+    ) {
+      for (const b of grid.querySelectorAll('[data-step]')) {
+        b.classList.toggle(
+          'marquee-note',
+          +b.dataset.step >= Math.min(gesture.step, +dest.dataset.step) &&
+            +b.dataset.step <= Math.max(gesture.step, +dest.dataset.step) &&
+            +b.dataset.pitch >= Math.min(gesture.pitch, +dest.dataset.pitch) &&
+            +b.dataset.pitch <= Math.max(gesture.pitch, +dest.dataset.pitch),
+        );
+      }
+    }
   };
   grid.onpointercancel = () => {
+    clearTimeout(holdTimer);
     gesture = null;
-    grid.querySelector('.drop-note')?.classList.remove('drop-note');
+    grid
+      .querySelectorAll('.drop-note,.marquee-note')
+      .forEach((b) => b.classList.remove('drop-note', 'marquee-note'));
   };
   grid.onpointerup = (e) => {
     const g = gesture;
+    clearTimeout(holdTimer);
     gesture = null;
-    grid.querySelector('.drop-note')?.classList.remove('drop-note');
+    if (g?.pan && g.moved) {
+      suppress = true;
+      return;
+    }
+    grid
+      .querySelectorAll('.drop-note,.marquee-note')
+      .forEach((b) => b.classList.remove('drop-note', 'marquee-note'));
     if (!g || Math.hypot(e.clientX - g.x, e.clientY - g.y) < 4) return;
     suppress = true;
     const dest = cell(e.clientX, e.clientY);
@@ -146,6 +209,64 @@ export function pianoDeck(host, ui) {
         g.copy,
       );
   };
+  let pinch;
+  const fingers = (touches) => {
+    const [a, b] = touches;
+    return {
+      x: (a.clientX + b.clientX) / 2,
+      y: (a.clientY + b.clientY) / 2,
+      d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
+    };
+  };
+  const width = () => grid.querySelector('[data-step]').getBoundingClientRect().width;
+  function magnify(w, x, anchor) {
+    const at = x - scroll.getBoundingClientRect().left;
+    const step = anchor ?? (scroll.scrollLeft + at - 44) / width();
+    s.noteWidth = Math.round(Math.max(18, Math.min(100, w)));
+    grid.style.setProperty('--note-width', s.noteWidth + 'px');
+    scroll.scrollLeft = step * width() - at + 44;
+  }
+  scroll.addEventListener(
+    'wheel',
+    (e) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      magnify(width() * Math.exp(-e.deltaY * 0.015), e.clientX);
+    },
+    { passive: false },
+  );
+  scroll.addEventListener(
+    'touchstart',
+    (e) => {
+      if (e.touches.length !== 2) return;
+      e.preventDefault();
+      grid.onpointercancel();
+      suppress = true;
+      const f = fingers(e.touches);
+      pinch = {
+        ...f,
+        w: width(),
+        top: scroll.scrollTop,
+        anchor: (scroll.scrollLeft + f.x - scroll.getBoundingClientRect().left - 44) / width(),
+      };
+    },
+    { passive: false },
+  );
+  scroll.addEventListener(
+    'touchmove',
+    (e) => {
+      if (!pinch || e.touches.length !== 2) return;
+      e.preventDefault();
+      const f = fingers(e.touches);
+      magnify((pinch.w * f.d) / Math.max(1, pinch.d), f.x, pinch.anchor);
+      scroll.scrollTop = pinch.top + pinch.y - f.y;
+    },
+    { passive: false },
+  );
+  for (const event of ['touchend', 'touchcancel'])
+    scroll.addEventListener(event, () => {
+      pinch = null;
+    });
   const params = row(group(host, 'Note controls', 'parameter-rack'));
   const note = ui.note();
   const values = note && {

@@ -1,3 +1,4 @@
+import { checkSongTake } from './song-take-browser.js';
 import { checkEditing } from './editing-browser.js';
 import { navigate, switchSong } from './console-nav.js';
 import { checkSongLayout } from './song-layout-browser.js';
@@ -200,6 +201,7 @@ try {
     await button('Restore').first().click();
     assert.deepEqual(await saved(), copied);
   });
+  await session(root + 'src/audio/example.wav', checkSongTake, true);
   await session(wav, checkSongLayout, true);
   await session(wav, checkEditing, true);
   await session(wav, checkConsole, true);

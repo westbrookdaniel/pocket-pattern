@@ -36,6 +36,25 @@ function glyph(g, name, x, y, w, h, ink = '#f3f4ff') {
       ]);
   } else if (name === 'Vibrato' || name === 'Vibrato rate') {
     path(Array.from({ length: 25 }, (_, i) => [i, 10 + Math.sin(i * 0.62) * 6]));
+  } else if (name === 'Length') {
+    path([
+      [3, 5],
+      [3, 15],
+      [21, 15],
+      [21, 5],
+    ]);
+    path([
+      [8, 11],
+      [8, 15],
+    ]);
+    path([
+      [13, 9],
+      [13, 15],
+    ]);
+    path([
+      [17, 11],
+      [17, 15],
+    ]);
   } else if (name === 'Bend') {
     path([
       [2, 16],

@@ -13,9 +13,18 @@ const SAMPLE_CACHE_LIMIT = 64 * 1024 * 1024;
 export async function playSong(
   ctx,
   score,
-  { loadSample, onEnd, metering = false, startBar = 0, loop = false, startAt, resumePosition } = {},
+  {
+    loadSample,
+    onEnd,
+    metering = false,
+    startBar = 0,
+    endBar = score.bars,
+    loop = false,
+    startAt,
+    resumePosition,
+  } = {},
 ) {
-  const timeline = compileSong(score, startBar);
+  const timeline = compileSong(score, startBar, endBar);
   if (ctx.state === 'closed') throw new Error('The audio player is closed.');
   if (ctx.state !== 'running') await ctx.resume();
   const buffers = await loadSamples(ctx, timeline.events, loadSample);
@@ -267,13 +276,19 @@ function offlineRenderer(score, timeline, loadSample) {
   };
 }
 
-export async function renderBar(score, bar, { loadSample } = {}) {
-  if (!Number.isInteger(bar) || bar < 0 || bar >= score.bars)
+export async function renderBar(score, bar, { loadSample, count = 1 } = {}) {
+  if (
+    !Number.isInteger(bar) ||
+    bar < 0 ||
+    bar + count > score.bars ||
+    !Number.isInteger(count) ||
+    count < 1
+  )
     throw new Error('Choose a bar inside the song.');
   const timeline = compileSong(score);
   const sampleRate = EXPORT_SAMPLE_RATE;
   const first = Math.round(timeline.map.secondsAt(bar) * sampleRate);
-  const length = Math.round(timeline.map.secondsAt(bar + 1) * sampleRate) - first;
+  const length = Math.round(timeline.map.secondsAt(bar + count) * sampleRate) - first;
   const block = await offlineRenderer(score, timeline, loadSample)(first, length);
   const output = new AudioBuffer({ numberOfChannels: 2, length, sampleRate });
   if (block)

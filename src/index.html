@@ -80,6 +80,15 @@
           <p id="hint" role="status"></p>
           <div id="tools" class="tools"></div>
         </section>
+        <div class="transport">
+          <div class="cluster">
+            <button class="key play" id="play" data-symbol="play">Play loop</button>
+            <button class="key" id="undo">Undo</button><button class="key" id="send-voice">Add to riff library</button>
+          </div>
+          <div class="cluster">
+            <span class="spec" id="snap">1/16 grid</span><span id="range"></span>
+          </div>
+        </div>
         <track-bank default-value="Drums">
           <div class="banktop">
             <track-list aria-label="Track">
@@ -108,15 +117,6 @@
           ><button class="text-action" id="add-bar" title="Duplicate the last bar on every track">
             + Add bar
           </button>
-        </div>
-        <div class="transport">
-          <div class="cluster">
-            <button class="key play" id="play" data-symbol="play">Play loop</button>
-            <button class="key" id="undo">Undo</button><button class="key" id="send-voice">Add to riff library</button>
-          </div>
-          <div class="cluster">
-            <span class="spec" id="snap">1/16 grid</span><span id="range"></span>
-          </div>
         </div>
         <p id="edit-help" class="caption"></p>
         <details id="settings">

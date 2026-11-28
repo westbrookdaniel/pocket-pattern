@@ -1,9 +1,9 @@
 import { node, button } from './controls.js';
-import { instruments, colors, uid } from './project.js';
+import { instruments, colors } from './project.js';
 const pitchName = (m) =>
   ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'][m % 12] +
   (Math.floor(m / 12) - 1);
-export const blankRiff = () => ({ id: uid(), name: 'New riff', color: 2, bars: 1, notes: [] });
+export { blankRiff } from './project.js';
 export function riffEditor(
   host,
   s,
@@ -151,7 +151,7 @@ export function riffEditor(
       if (i % 4 === 0) pad.dataset.beat = '';
       pad.style.setProperty('--clip', colors[r.color]);
       if (n) {
-        pad.style.setProperty('--velocity', String(n.velocity ?? .8));
+        pad.style.setProperty('--velocity', String(n.velocity ?? 0.8));
         pad.textContent =
           n.step === step ? String(Math.round(n.velocity * 99)).padStart(2, '0') : '';
         pad.classList.add(n.step === step ? 'attack' : 'sustain');

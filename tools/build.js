@@ -42,6 +42,7 @@ export async function buildApp() {
     ].map((f) => readFile(root + f, 'utf8')),
   );
   const font = (await readFile(root + 'src/console/fonts/pixelify.ttf')).toString('base64');
+  const readout = (await readFile(root + 'src/console/fonts/readout.ttf')).toString('base64');
   const attribution =
     fontLicense +
     '\n' +
@@ -57,7 +58,7 @@ export async function buildApp() {
         consoleStyle,
         songStyle,
         deckStyle,
-        displayStyle.replace('PIXEL_FONT_DATA', font),
+        displayStyle.replace('PIXEL_FONT_DATA', font).replace('READOUT_FONT_DATA', readout),
         jamStyle,
       ].join('\n'),
     )
