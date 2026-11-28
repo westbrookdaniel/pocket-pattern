@@ -15,7 +15,7 @@ export function jam(
     active = false,
     frame,
     gameKeys = new Set();
-  let grid;
+  let grid, sessionStart;
   function beatGrid(ctx) {
     return (grid ??= jamClock(
       () => ctx.currentTime,
@@ -80,6 +80,7 @@ export function jam(
     return !v.player || grid.beatAt(clock.currentTime) < v.player.launch ? 'queued' : 'playing';
   }
   function pause() {
+    sessionStart = undefined;
     if (take && take.pausedAt === undefined) take.pausedAt = clock.currentTime;
     serial++;
     for (const k of voices.keys()) stopVoice(k);
@@ -168,6 +169,7 @@ export function jam(
         player?.stop();
         return;
       }
+      if (player) sessionStart ??= grid.timeAt(player.launch);
       voice.player = player;
       voice.bank = bank;
       voice.riff = riff.id;
@@ -424,7 +426,11 @@ export function jam(
     padState,
     down: (bank, pad) => voices.has(bank + ':' + pad) && !voices.get(bank + ':' + pad).releasing,
     elapsed: () => {
-      const sec = take ? Math.max(0, Math.floor(clock.currentTime - take.start)) : 0;
+      const start = take?.start ?? sessionStart;
+      const sec =
+        start === undefined
+          ? 0
+          : Math.max(0, Math.floor((take?.pausedAt ?? clock.currentTime) - start));
       return [Math.floor(sec / 3600), Math.floor(sec / 60) % 60, sec % 60]
         .map((v) => String(v).padStart(2, '0'))
         .join(':');

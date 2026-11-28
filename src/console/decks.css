@@ -125,45 +125,6 @@
   opacity: 0.45;
   cursor: default;
 }
-.work-banks {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-.work-player {
-  --bank: #e96770;
-  margin: 0;
-  border-top-color: var(--bank);
-  background: linear-gradient(140deg, color-mix(in srgb, var(--bank) 17%, #142530), #16252c 75%);
-}
-.bank-1 {
-  --bank: #66bded;
-}
-.bank-2 {
-  --bank: #d37ad8;
-}
-.bank-3 {
-  --bank: #b4d951;
-}
-.work-player h3 {
-  color: var(--bank);
-}
-.work-player .work-row:first-of-type {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-.work-player button[data-pad] {
-  min-height: clamp(58px, 8vh, 110px);
-  font-size: 26px;
-  color: var(--bank);
-  background: linear-gradient(#2f434e, #1c2f38);
-  border-bottom-width: 4px;
-}
-.work-player button[data-pad][aria-pressed='true'] {
-  color: #18291f;
-  background: #bbf580;
-}
-.work-player button[data-pad] span,
 .work-slots span {
   display: block;
   font-size: 12px;
@@ -486,12 +447,6 @@
     padding: 3px;
   }
   .song-banks,
-  .work-banks {
-    grid-template-columns: 1fr;
-  }
-  .work-player .work-row button {
-    min-height: 34px;
-  }
   .work-slots {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -500,9 +455,6 @@
   }
   .work-grid-scroll {
     max-width: 100%;
-  }
-  .work-banks .work-group {
-    margin-bottom: 0;
   }
   .work-deck .work-row button,
   .work-row select {
@@ -622,31 +574,6 @@
   }
 }
 
-.work-player .jam-face {
-  display: block;
-  font:
-    700 28px/1.2 Arial,
-    sans-serif;
-  font-style: normal;
-  color: #95dba9;
-}
-.work-player [data-pad='1'] .jam-face {
-  color: #a9b3fb;
-}
-.work-player [data-pad='2'] .jam-face {
-  color: #f09891;
-}
-.work-player [data-pad='3'] .jam-face {
-  color: #e3a8d5;
-}
-.work-player button[data-pad] {
-  position: relative;
-  padding: 12px 4px 8px;
-  font: 700 12px/1.3 monospace;
-}
-.work-player button[data-pad][aria-pressed='true'] .jam-face {
-  color: #173221;
-}
 .source-scrub {
   width: 100%;
   accent-color: #9ac76c;
@@ -798,84 +725,6 @@ body.ps-mode dialog input {
   z-index: 1;
 }
 
-.work-player {
-  --origin: 100% 100%;
-  border: 2px solid;
-  border-color: color-mix(in srgb, var(--bank) 70%, #879ba0) #162431 #101b23 #576575;
-  background:
-    repeating-radial-gradient(
-      circle at var(--origin),
-      transparent 0 33px,
-      #a3c3ff09 34px 36px,
-      transparent 37px 46px
-    ),
-    radial-gradient(
-      circle at var(--origin),
-      #13223c 8%,
-      color-mix(in srgb, var(--bank) 30%, #181832) 46%,
-      #162333 82%
-    );
-}
-.work-player.bank-1 {
-  --origin: 0% 100%;
-}
-.work-player.bank-2 {
-  --origin: 100% 0%;
-}
-.work-player.bank-3 {
-  --origin: 0% 0%;
-}
-.work-player {
-  --pad: #245c57;
-}
-.work-player .work-row [data-pad] {
-  color: #fff;
-  background: linear-gradient(
-    145deg,
-    color-mix(in srgb, var(--pad) 70%, white),
-    var(--pad) 20%,
-    color-mix(in srgb, var(--pad) 70%, #0a101a)
-  );
-  border-color: color-mix(in srgb, var(--pad) 55%, #d9dce9) #172d32 #111e28 #577176;
-  box-shadow: 1px 3px #070e19;
-}
-.work-player [data-pad='1'] {
-  --pad: #4c427c;
-}
-.work-player [data-pad='2'] {
-  --pad: #793e51;
-}
-.work-player [data-pad='3'] {
-  --pad: #6d4270;
-}
-.work-player .work-row [data-pad][aria-pressed='true'] {
-  color: #edffce;
-  background: linear-gradient(#244820, #3b641d);
-  box-shadow: inset 0 0 0 2px #b5f47e;
-}
-.work-player .work-row [data-pad][aria-pressed='true'] .jam-face {
-  color: #d6ff91;
-}
-.work-player .jam-face {
-  font-size: clamp(26px, 3vw, 44px);
-  text-shadow: 2px 2px #181f32;
-}
-@media (min-width: 800px) and (min-height: 640px) {
-  .song-console[data-screen='Jam'] .work-deck {
-    display: grid;
-    grid-template-rows: minmax(0, 1fr);
-  }
-  .work-banks {
-    grid-template-rows: repeat(2, minmax(0, 1fr));
-  }
-  .work-player {
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr) auto;
-  }
-  .work-player .work-row:first-of-type {
-    align-items: stretch;
-  }
-}
 .work-slots .occupied::before {
   content: '';
   display: inline-block;
@@ -894,18 +743,6 @@ body.ps-mode dialog input {
   border-left-color: #598093;
 }
 
-.work-player .work-row:first-of-type {
-  align-items: stretch;
-}
-.work-player .work-row button[data-pad] {
-  display: grid;
-  grid-template-rows: auto auto 1fr;
-  align-content: center;
-  justify-items: center;
-}
-.work-player .work-row button[data-pad] span {
-  align-self: start;
-}
 .song-toolbar .song-tempo {
   display: flex;
   align-items: center;

@@ -1,0 +1,393 @@
+/* Pad colours and origins run clockwise from the corner nearest the transport. */
+.bank-0 {
+  --bank: #ff135e;
+  --origin: 100% 100%;
+}
+.bank-1 {
+  --bank: #00b9fc;
+  --origin: 0% 100%;
+}
+.bank-2 {
+  --bank: #c621fd;
+  --origin: 100% 0%;
+}
+.bank-3 {
+  --bank: #c4ef14;
+  --origin: 0% 0%;
+}
+.jam-sound {
+  margin-inline-start: 6px;
+  color: #d3e4d1;
+}
+.jam-sound:empty {
+  margin: 0;
+}
+.work-player [data-pad='0'] {
+  --pad: #198142;
+}
+.work-player [data-pad='1'] {
+  --pad: #564893;
+}
+.work-player [data-pad='2'] {
+  --pad: #bc3944;
+}
+.work-player [data-pad='3'] {
+  --pad: #934372;
+}
+.jam-pad-caption::after {
+  display: block;
+  font-size: 11px;
+  color: white;
+}
+[data-state='queued'] .jam-pad-caption::after {
+  content: 'Queued';
+}
+[data-state='stopping'] .jam-pad-caption::after {
+  content: 'Stopping';
+}
+/* Each bank owns a square drawing surface; the sector polygon is the actual button. */
+.song-console[data-screen='Jam'] .work-deck:not([hidden]) {
+  display: block;
+  padding: 3px;
+}
+.work-deck .work-banks {
+  position: relative;
+  display: grid;
+  grid-template: repeat(2, minmax(210px, 1fr)) / repeat(2, minmax(0, 1fr));
+  gap: clamp(22px, 4vh, 44px) clamp(18px, 3vw, 46px);
+  height: 100%;
+  min-height: 460px;
+  background: radial-gradient(ellipse, #081638, #030910 65%);
+  isolation: isolate;
+}
+.work-deck .work-banks .work-player {
+  container-type: size;
+  position: relative;
+  display: block;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 3px solid var(--bank);
+  border-radius: 8px;
+  background:
+    repeating-linear-gradient(127deg, transparent 0 22px, #fff1 23px 24px, transparent 28px 53px),
+    radial-gradient(
+      circle at var(--origin),
+      #0a193c 18%,
+      color-mix(in srgb, var(--bank) 52%, #110c36) 49%,
+      var(--bank) 90%,
+      #233754
+    );
+  box-shadow: inset 0 0 25px #070c3299;
+}
+.work-banks .work-player h3 {
+  position: absolute;
+  z-index: 2;
+  background: #111a26d9;
+  width: max-content;
+  top: 6px;
+  left: 7px;
+  padding: 2px 5px;
+  border-radius: 3px;
+  max-width: 88%;
+  font-size: 16px;
+  pointer-events: none;
+}
+.work-banks .bank-1 h3,
+.work-banks .bank-3 h3 {
+  left: auto;
+  right: 7px;
+}
+.work-banks :is(.bank-2, .bank-3) h3 {
+  top: auto;
+  bottom: 4px;
+}
+.work-banks .work-player .jam-pads {
+  position: absolute;
+  display: block;
+  right: 0;
+  bottom: 0;
+  left: auto;
+  top: auto;
+  width: min(97cqw, 97cqh);
+  height: min(97cqw, 97cqh);
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  background: radial-gradient(
+    circle at var(--origin),
+    #420f20 0 19%,
+    #09132c 20%,
+    #146194 21% 30%,
+    #15243a 31% 69.6%,
+    transparent 70.4%
+  );
+}
+.work-banks :is(.bank-1, .bank-3) .jam-pads {
+  left: 0;
+  right: auto;
+}
+.work-banks :is(.bank-2, .bank-3) .jam-pads {
+  top: 0;
+  bottom: auto;
+}
+.work-banks .work-player .jam-pads [data-pad] {
+  position: absolute;
+  padding: 0;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  clip-path: var(--sector);
+  background: linear-gradient(
+    138deg,
+    color-mix(in srgb, var(--pad) 72%, white),
+    var(--pad) 52%,
+    color-mix(in srgb, var(--pad) 66%, #0e1325)
+  );
+}
+.work-banks .work-player .jam-pads [data-pad][data-state='playing'] {
+  background: linear-gradient(135deg, #77d74c, #26753a);
+}
+.work-banks .work-player .jam-pads [data-pad][data-state='queued'] {
+  background: #a8770f;
+}
+.work-banks .work-player .jam-pads [data-pad][data-state='stopping'] {
+  background: #8f4d31;
+}
+.work-banks .work-player .jam-pads [data-pad]:focus-visible {
+  background: #4c5cb2;
+}
+.work-banks .work-player .jam-pads [data-pad] .jam-pad-caption {
+  position: absolute;
+  left: var(--face-x);
+  top: var(--face-y);
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  font-size: 12px;
+  line-height: 1;
+  overflow: visible;
+}
+.work-banks .work-player .jam-pads [data-pad] .jam-face {
+  width: clamp(22px, 11cqmin, 44px);
+  height: clamp(22px, 11cqmin, 44px);
+  background: #17202c;
+  filter: drop-shadow(1px 1px 0 #ddd8);
+  font-size: 0;
+  text-shadow:
+    1px 2px #101627,
+    -1px -1px #1a1536;
+}
+.work-banks .work-player .jam-shoulders {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 2px;
+  margin: 0;
+  background: transparent;
+  padding: 0;
+  z-index: 2;
+}
+.work-banks :is(.bank-1, .bank-3) .jam-shoulders {
+  right: auto;
+  left: 4px;
+}
+.work-banks :is(.bank-2, .bank-3) .jam-shoulders {
+  top: 4px;
+  bottom: auto;
+}
+.work-banks .work-player .jam-shoulders button {
+  min-height: 24px;
+  padding: 2px 5px;
+  border: 2px outset #95a2a6;
+  border-radius: 4px;
+  font-size: 14px;
+  line-height: 1;
+  color: #0b1621;
+  text-shadow: none;
+  background: linear-gradient(#a8b2b5, #75858b 78%, #535f6b);
+}
+.work-banks .work-player .jam-shoulders button:last-child {
+  grid-column: 1/-1;
+  background: #182638;
+  color: #dae6ee;
+  font-size: 12px;
+}
+.work-banks .jam-clock {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1px 3px;
+  width: 132px;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 10px;
+  z-index: 3;
+  pointer-events: none;
+  border: 3px outset #50657b;
+  border-radius: 8px;
+  background: linear-gradient(140deg, #13295c, #07132c);
+  box-shadow: 2px 3px #01070b;
+}
+.work-banks .jam-clock strong,
+.work-banks .jam-clock time {
+  grid-column: 1/-1;
+  text-align: center;
+  font-size: 15px;
+  line-height: 1;
+}
+.work-banks .jam-clock time {
+  color: #bfedff;
+  font-size: 12px;
+}
+.work-banks .jam-clock span {
+  display: none;
+}
+.work-banks .jam-clock i {
+  justify-self: stretch;
+  width: auto;
+  height: 4px;
+  background: #471b20;
+  border: 1px inset #71403e;
+}
+.work-banks .jam-clock .lit {
+  background: #ff5c26;
+  box-shadow: 0 0 4px #ff5c26;
+}
+@media (min-width: 701px) {
+  .work-banks :is(.bank-0, .bank-1) .jam-shoulders {
+    bottom: 15px;
+  }
+  .work-banks :is(.bank-2, .bank-3) .jam-shoulders {
+    top: 15px;
+  }
+}
+@media (max-width: 700px) {
+  .work-deck .work-banks {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto;
+    grid-auto-rows: 245px;
+    height: auto;
+    min-height: 0;
+    gap: 6px;
+  }
+  .work-banks .jam-clock {
+    position: static;
+    transform: none;
+    width: 100%;
+    display: flex;
+    height: 36px;
+  }
+  .work-banks .jam-clock i {
+    width: 12px;
+    height: 6px;
+  }
+  .work-banks .jam-clock time {
+    margin-left: 10px;
+  }
+  .work-banks .work-player .jam-shoulders button {
+    min-width: 43px;
+    min-height: 32px;
+  }
+}
+
+.work-banks [data-pad='0'] .jam-face {
+  clip-path: polygon(50% 2%, 100% 93%, 0 93%, 50% 2%, 50% 20%, 16% 84%, 84% 84%, 50% 20%);
+}
+.work-banks [data-pad='1'] .jam-face {
+  clip-path: polygon(
+    14% 3%,
+    50% 39%,
+    86% 3%,
+    97% 14%,
+    61% 50%,
+    97% 86%,
+    86% 97%,
+    50% 61%,
+    14% 97%,
+    3% 86%,
+    39% 50%,
+    3% 14%
+  );
+}
+.work-banks [data-pad='2'] .jam-face {
+  border: clamp(3px, 1.2cqmin, 6px) solid #17202c;
+  border-radius: 50%;
+  background: transparent !important;
+}
+.work-banks [data-pad='3'] .jam-face {
+  border: clamp(3px, 1.2cqmin, 6px) solid #17202c;
+  background: transparent !important;
+}
+.work-banks .jam-go {
+  position: absolute;
+  top: 45%;
+  left: 6%;
+  color: #ffe745;
+  font-size: clamp(30px, 20cqmin, 84px);
+  line-height: 1;
+  font-style: italic;
+  transform: rotate(-7deg);
+  text-shadow:
+    -2px -2px #07316a,
+    3px 3px #07316a,
+    5px 5px #051129;
+  pointer-events: none;
+}
+.work-banks :is(.bank-1, .bank-3) .jam-go {
+  left: auto;
+  right: 5%;
+}
+@media (max-width: 700px) {
+  body.ps-mode .song-console .work-player .jam-shoulders button {
+    font-size: 14px;
+  }
+  .work-banks .jam-go {
+    font-size: 30px;
+    left: 2%;
+  }
+}
+
+@media (min-width: 701px) and (max-height: 500px) {
+  .work-deck .work-banks {
+    min-height: 234px;
+    grid-template-rows: repeat(2, minmax(104px, 1fr));
+    gap: 12px 22px;
+  }
+  .work-banks .work-player .jam-shoulders {
+    left: 4px;
+    right: auto;
+    top: auto;
+    bottom: 4px;
+  }
+  .work-banks :is(.bank-1, .bank-3) .jam-shoulders {
+    left: auto;
+    right: 4px;
+  }
+  .work-banks :is(.bank-2, .bank-3) .jam-shoulders {
+    top: 4px;
+    bottom: auto;
+  }
+  .work-banks .jam-go {
+    left: 24%;
+    top: 40%;
+  }
+  .work-banks :is(.bank-1, .bank-3) .jam-go {
+    left: auto;
+    right: 24%;
+  }
+  .work-banks .jam-clock {
+    width: 104px;
+  }
+}

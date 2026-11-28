@@ -42,7 +42,7 @@ export function pianoDeck(host, ui) {
   for (let pitch = Math.min(127, s.oct * 12 + 11); pitch >= s.oct * 12; pitch--) {
     const k = control(
       grid,
-      pitches[pitch % 12] + (s.oct - 1),
+      pitch % 12 === 0 ? 'C' + (s.oct - 1) : '',
       () => ui.notePreview(pitch),
       'Audition pitch ' + pitch,
     );
@@ -89,6 +89,7 @@ export function pianoDeck(host, ui) {
       b.dataset.pitch = pitch;
       b.dataset.index = index;
       if (n) b.className = 'piano-note' + (n.step + n.length - 1 === at ? ' note-end' : '');
+      if (n) b.style.setProperty('--velocity', String(n.velocity ?? 0.8));
     }
   }
   grid.onpointerdown = (e) => {
@@ -138,6 +139,19 @@ export function pianoDeck(host, ui) {
       );
   };
   const params = row(group(host, 'Note controls', 'parameter-rack'));
+  const note = ui.note();
+  const values = note && {
+    Velocity: Math.round(100 * (note.velocity ?? 0.8)) + '%',
+    Length: note.length,
+    Pan: note.pan ?? 0,
+    Mute: note.muted ? 'ON' : 'OFF',
+    Repeat: note.repeat ?? 1,
+    Bend: note.bend ?? 0,
+    Vibrato: note.vibrato ?? 0,
+    'Vibrato rate': (note.vibratoRate ?? 5.2) + ' Hz',
+    'Sample start':
+      note.instrument === 'Sample' ? Math.round(100 * (note.sampleStart ?? 0)) + '%' : '—',
+  };
   for (const name of [
     'Velocity',
     'Length',
@@ -148,8 +162,12 @@ export function pianoDeck(host, ui) {
     'Vibrato',
     'Vibrato rate',
     'Sample start',
-  ])
-    control(params, name, () => ui.param(name), 'Change ' + name).prepend(parameterIcon(name));
+  ]) {
+    const button = control(params, '', () => ui.param(name), 'Change ' + name);
+    const value = String(values?.[name] ?? '—');
+    button.append(parameterIcon(name), element('span', '', name), element('output', '', value));
+    button.ariaDescription = value;
+  }
   const envelopes = row(group(host, 'Envelopes', 'envelope-rack'));
   for (const [key, f] of Object.entries(curves))
     control(envelopes, f.title, () => ui.envelope(key)).append(envelopeTrace(key, f, ui.note()));

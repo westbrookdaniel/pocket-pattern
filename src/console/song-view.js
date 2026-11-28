@@ -26,7 +26,7 @@ export function songView(frame, actions) {
       <nav class="song-modes song-shell" aria-label="Console screens"></nav>
       <div class="song-transport song-shell">
         <button class="song-tempo" type="button" aria-label="Set tempo"><span class="song-leds" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span><b></b> BPM</span></button>
-        <div class="song-lcd"><strong></strong><span><b aria-label="Bar"></b> <time></time></span></div>
+        <div class="song-lcd"><strong></strong><b aria-label="Bar"></b><div class="transport-times"><time aria-label="Song position"></time><time aria-label="Song duration"></time></div></div>
         <button class="transport-key" data-cmd="home" aria-label="Return to start" title="Return to start">|◀</button><button class="song-play" type="button" aria-label="Start or stop playback"></button><button class="transport-key record-key" data-cmd="record" aria-label="Record" title="Record">●</button><button class="transport-key" data-cmd="cycle" aria-label="Cycle playback" title="Cycle playback">↻</button>
       </div>
     </header>
@@ -70,7 +70,7 @@ export function songView(frame, actions) {
     selection = root.querySelector('.song-selection'),
     name = root.querySelector('.song-lcd strong'),
     bar = root.querySelector('.song-lcd b'),
-    time = root.querySelector('time'),
+    [positionTime, durationTime] = root.querySelectorAll('.transport-times time'),
     bpm = tempo.querySelector('b'),
     leds = [...tempo.querySelectorAll('i')];
   tempo.onclick = actions.tempo;
@@ -139,10 +139,8 @@ export function songView(frame, actions) {
       });
       label(name, song.name);
       lettering(bar, digits(Math.floor(pos ?? s.bar) + 1), true);
-      label(
-        time,
-        elapsed(clock.secondsAt(pos ?? s.bar)) + ' / ' + elapsed(clock.secondsAt(song.bars)),
-      );
+      label(positionTime, elapsed(clock.secondsAt(pos ?? s.bar)));
+      label(durationTime, elapsed(clock.secondsAt(song.bars)));
       lettering(bpm, String(song.bpm), true);
       leds.forEach((led, i) =>
         led.classList.toggle('lit', pos !== null && Math.floor(pos * 4) % 4 === i),

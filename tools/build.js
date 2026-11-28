@@ -24,6 +24,7 @@ export async function buildApp() {
     songStyle,
     deckStyle,
     displayStyle,
+    jamStyle,
     fontLicense,
   ] = await Promise.all(
     [
@@ -36,6 +37,7 @@ export async function buildApp() {
       'src/console/song.css',
       'src/console/decks.css',
       'src/console/display.css',
+      'src/console/jam.css',
       'src/console/fonts/OFL.txt',
     ].map((f) => readFile(root + f, 'utf8')),
   );
@@ -56,6 +58,7 @@ export async function buildApp() {
         songStyle,
         deckStyle,
         displayStyle.replace('PIXEL_FONT_DATA', font),
+        jamStyle,
       ].join('\n'),
     )
     .replace(

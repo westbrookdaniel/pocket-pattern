@@ -10,6 +10,19 @@
     </style>
   </head>
   <body>
+    <svg class="phosphor-filter" width="0" height="0" aria-hidden="true" focusable="false">
+      <defs>
+        <filter id="phosphor" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+          <feComponentTransfer in="SourceGraphic">
+            <feFuncR type="linear" slope="5" intercept="-4" />
+            <feFuncG type="linear" slope="5" intercept="-4" />
+            <feFuncB type="linear" slope="5" intercept="-4" />
+          </feComponentTransfer>
+          <feGaussianBlur stdDeviation="1.15 .45" />
+          <feComposite in2="SourceGraphic" operator="arithmetic" k2=".17" k3="1" />
+        </filter>
+      </defs>
+    </svg>
     <main id="machine">
       <header class="masthead">
         <div class="page-width header-row">

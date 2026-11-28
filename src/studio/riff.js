@@ -148,8 +148,10 @@ export function riffEditor(
       );
       pad.ariaLabel = pitchName(pitch) + ', step ' + (step + 1);
       pad.ariaPressed = String(!!n);
+      if (i % 4 === 0) pad.dataset.beat = '';
       pad.style.setProperty('--clip', colors[r.color]);
       if (n) {
+        pad.style.setProperty('--velocity', String(n.velocity ?? .8));
         pad.textContent =
           n.step === step ? String(Math.round(n.velocity * 99)).padStart(2, '0') : '';
         pad.classList.add(n.step === step ? 'attack' : 'sustain');

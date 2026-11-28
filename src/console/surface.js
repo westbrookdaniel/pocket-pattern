@@ -165,12 +165,25 @@ export function surface() {
     if (restoreFocus?.isConnected) restoreFocus.focus({ preventScroll: true });
     restoreFocus = null;
   }
-  function open(title, items, { index = 0, side, audition, back, dragRiff } = {}) {
+  function open(title, items, { index = 0, side, audition, back, dragRiff, category } = {}) {
     beginPopup();
-    popup.ariaLabel = title;
+    popup.ariaLabel = category ? title + ' · ' + category : title;
     const h = document.createElement('header');
     if (songRoot) lettering(h, title);
     else h.textContent = title;
+    if (category) {
+      const caption = document.createElement('small');
+      const arrow = (direction) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = direction < 0 ? '◀' : '▶';
+        button.ariaLabel = direction < 0 ? 'Previous riff category' : 'Next riff category';
+        button.onclick = () => side(direction);
+        return button;
+      };
+      caption.append(arrow(-1), category, arrow(1));
+      h.append(caption);
+    }
     const list = document.createElement('div');
     list.className = 'ps-list';
     const rows = items.map(([name, action], i) => {
@@ -333,7 +346,7 @@ export function surface() {
       l.textContent = field.label;
       input.type = field.type ?? 'number';
       input.value = field.value;
-      input.required = true;
+      input.required = field.required ?? true;
       for (const key of ['min', 'max', 'step', 'maxLength'])
         if (field[key] != null) input[key] = field[key];
       l.append(input);

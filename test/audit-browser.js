@@ -21,6 +21,10 @@ export async function checkAudit(page) {
   await second.getByRole('textbox').fill('Across tabs');
   await click('Accept', second);
   assert.equal((await song(second)).bpm, 137);
+  await click('Set author', second);
+  await second.getByRole('textbox', { name: 'Author' }).fill('Session musician');
+  await click('Accept', second);
+  assert.equal((await song(second)).author, 'Session musician');
   await second.close();
   await page.reload();
   const before = await song();

@@ -45,8 +45,11 @@ export function cursorHelp() {
   function position() {
     const rect = tip.getBoundingClientRect();
     tip.style.left = Math.max(4, Math.min(innerWidth - rect.width - 6, x + 14)) + 'px';
+    const target = current.getBoundingClientRect();
+    const below = Math.max(y + 16, target.bottom + 6);
     tip.style.top =
-      (y + rect.height + 24 < innerHeight ? y + 19 : Math.max(4, y - rect.height - 10)) + 'px';
+      (below + rect.height + 4 < innerHeight ? below : Math.max(4, target.top - rect.height - 6)) +
+      'px';
   }
   function hide() {
     clearTimeout(timer);
@@ -106,7 +109,7 @@ export function cursorHelp() {
           Vibrato: 'Set how far the pitch wobbles.',
           'Vibrato rate': 'Set how quickly the pitch wobbles.',
           'Sample start': 'Start playback farther into the sample.',
-        }[el.textContent.trim()] || message;
+        }[el.ariaLabel.slice(7)] || message;
     if (el.hasAttribute('data-pad'))
       message = el.dataset.sound + ' · Launch or stop on the next beat.';
     if (!message) return;

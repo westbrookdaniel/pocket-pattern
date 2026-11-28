@@ -129,4 +129,38 @@ export async function checkSongLayout(page, button) {
   await button('Cue 1, bar 1').waitFor();
   await button('Song track').click();
   await grid.waitFor();
+  await button('Riff library').click();
+  const category = page.getByRole('button', { name: 'Next riff category' });
+  await category.focus();
+  await page.keyboard.press('Enter');
+  assert.doesNotMatch(await page.locator('.ps-popup header').innerText(), /All riffs/);
+  await page.keyboard.press('Escape');
+
+  await button('Music jam').click();
+  for (const [width, height] of [
+    [1366, 820],
+    [844, 390],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width, height });
+    const pads = page.locator('.jam-pads').first();
+    await pads.scrollIntoViewIfNeeded();
+    const bounds = await pads.boundingBox();
+    assert.ok(bounds.width >= 100 && Math.abs(bounds.width - bounds.height) < 1);
+    const face = pads.locator('.jam-face').first();
+    await face.scrollIntoViewIfNeeded();
+    assert.ok(
+      await face.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return (
+          document
+            .elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
+            ?.closest('[data-pad]') === el.closest('[data-pad]')
+        );
+      }),
+    );
+  }
+  await button('Load and save').click();
+  const slot = await button('Select song slot 1').boundingBox();
+  assert.ok(Math.abs(slot.width - slot.height) < 1);
 }

@@ -92,6 +92,7 @@ export function validSong(s) {
     s.version !== 1 ||
     !name(s.id) ||
     !name(s.name) ||
+    (s.author !== undefined && !name(s.author)) ||
     !int(s.bars, 1, MAX_SONG_BARS) ||
     !int(s.bpm, 30, 300) ||
     !list(s.riffs, 2048) ||

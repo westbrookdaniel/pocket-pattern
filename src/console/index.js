@@ -279,7 +279,7 @@ export function consolePlayer(api) {
             (!group || instrument(r) === groups[group]),
         );
     menu(
-      (palette ? 'Riff palette' : 'Riff library') + '  ◀ ' + groups[group] + ' ▶',
+      palette ? 'Riff palette' : 'Riff library',
       list.length
         ? list.map((r) => [
             r.name,
@@ -303,6 +303,7 @@ export function consolePlayer(api) {
           0,
           list.findIndex((r) => r.id === s.riffId),
         ),
+        category: groups[group],
         side: (d) => library(palette, (group + d + groups.length) % groups.length),
         dragRiff: s.page === 'Song' && !disc ? (i) => list[i]?.id : null,
         audition: (i) => list[i] && api.previewRiff(list[i].id, disc ? list[i] : null),
@@ -561,6 +562,28 @@ export function consolePlayer(api) {
       ['Riff parameters', riffPanel],
       ['Video parameters', () => advanced('Video')],
       ['Controller help', help],
+      [
+        'Set author',
+        () =>
+          surfaceUI.form(
+            'Song author',
+            [
+              {
+                label: 'Author',
+                type: 'text',
+                value: model().author ?? '',
+                maxLength: 100,
+                required: false,
+              },
+            ],
+            run(([author]) =>
+              edit('set song author', (song) => {
+                if (author) song.author = author;
+                else delete song.author;
+              }),
+            ),
+          ),
+      ],
       [
         'Rename song',
         () => {
@@ -1553,7 +1576,12 @@ export function consolePlayer(api) {
       return;
     }
     if (e.key === 'Enter' && e.target.closest('.console-rail button')) return;
-    if (surfaceUI.menu && e.target.closest('.song-close') && ['Enter', ' '].includes(e.key)) return;
+    if (
+      surfaceUI.menu &&
+      e.target.closest('.song-close, .ps-popup header button') &&
+      ['Enter', ' '].includes(e.key)
+    )
+      return;
     if (surfaceUI.menu?.form && e.key !== 'Escape') return;
     if (
       surfaceUI.menu &&

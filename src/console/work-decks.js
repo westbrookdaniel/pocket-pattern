@@ -1,3 +1,4 @@
+import { paintWave } from '../samples/wave.js';
 import { curves } from '../audio/expression.js';
 import { defaultPoints } from './envelopes.js';
 import { maxBars } from './tracks.js';
@@ -7,7 +8,7 @@ import { pianoDeck } from './piano-deck.js';
 function devices(parent, ui) {
   const items = new Map(ui.optionActions());
   for (const [title, names] of [
-    ['Song settings', ['Set BPM', 'Rename song']],
+    ['Song settings', ['Set BPM', 'Rename song', 'Set author']],
     ['Recording and mixing', ['Voice recorder', 'Channel mixer', 'Edit sample']],
     ['Parameters', ['Riff parameters', 'Sample parameters', 'Video parameters']],
     ['Controller', ['Controller help']],
@@ -47,10 +48,22 @@ function files(host, ui) {
       'Select song slot ' + (n + 1),
       n === s.slot,
     );
-    b.append(element('span', '', list[n]?.name ?? 'Empty'));
+    const title = list[n]?.name ?? 'Empty';
+    b.title += ' · ' + title;
+    b.ariaDescription = title;
+    b.append(element('span', 'slot-name', title));
     if (list[n]) b.classList.add('occupied');
   }
-  const actions = row(group(host, picked?.name ?? 'Empty slot'));
+  const detail = group(host, 'Selected slot', 'memory-detail');
+  const metadata = element('dl', 'slot-metadata');
+  for (const [label, value] of [
+    ['Name', picked?.name ?? 'Empty slot'],
+    ['Author', picked?.author ?? '—'],
+  ])
+    metadata.append(element('dt', '', label), element('dd', 'memory-name', value));
+  detail.append(metadata);
+  if (picked?.bpm) detail.append(element('p', '', picked.bpm + ' BPM · ' + picked.bars + ' bars'));
+  const actions = row(detail);
   control(actions, 'Load', ui.loadSlot, 'Load song slot').disabled = !picked;
   control(actions, 'Save here', ui.saveSlot, 'Save to selected slot').disabled = s.fileDisc;
   control(actions, 'Open file', ui.importFile, 'Open project file');
@@ -64,12 +77,21 @@ function jam(host, ui) {
   clock.ariaLabel = 'Jam beat clock';
   clock.append(element('strong', '', ui.song.bpm + ' BPM'), element('span', '', 'Beat sync'));
   for (let i = 0; i < 4; i++) clock.append(element('i'));
-  host.append(clock, banks);
+  const elapsed = element('time', '', ui.jam.elapsed());
+  elapsed.ariaLabel = 'Jam elapsed time';
+  clock.append(elapsed);
+  banks.append(clock);
+  host.append(banks);
   keys.forEach((set, bank) => {
     const section = group(banks, 'Player ' + (bank + 1), 'work-player bank-' + bank);
     const soundReadout = element('span', 'jam-sound');
     section.querySelector('h3').append(soundReadout);
     const pads = row(section);
+    pads.classList.add('jam-pads');
+    const callout = element('strong', 'jam-go', 'GO!');
+    callout.ariaHidden = 'true';
+    callout.hidden = true;
+    section.append(callout);
     [...set].forEach((key, i) => {
       const sound =
         ui.song.riffs.find((r) => r.id === ui.song.jam?.[bank]?.[i]) ??
@@ -80,7 +102,9 @@ function jam(host, ui) {
         () => ui.jam.trigger(bank, i),
         'Player ' + (bank + 1) + ' pad ' + key,
       );
-      b.prepend(element('i', 'jam-face', ['△', '×', '○', '□'][i]));
+      const face = element('i', 'jam-face');
+      face.ariaHidden = 'true';
+      b.prepend(face);
       b.dataset.sound =
         ui.song.riffs.find((r) => r.id === ui.song.jamMelody?.[bank])?.name ??
         sound?.name ??
@@ -132,6 +156,7 @@ function jam(host, ui) {
       b.dataset.pad = i;
     });
     const breaks = row(section);
+    breaks.classList.add('jam-shoulders');
     ['L1', 'R1', 'L2', 'R2'].forEach((key, i) =>
       control(
         breaks,
@@ -195,20 +220,7 @@ function samples(host, ui) {
   wave.append(canvas);
   const g = canvas.getContext('2d'),
     pos = (n) => ((n - first) * 900) / Math.max(1, last - first);
-  g.fillStyle = '#072987';
-  g.fillRect(pos(a.start), 0, pos(a.end) - pos(a.start), 160);
-  g.fillStyle = '#47ded4';
-  for (let x = 0; x < 900; x++) {
-    const from = first + Math.floor((x * (last - first)) / 900),
-      to = Math.min(last, first + Math.ceil(((x + 1) * (last - first)) / 900));
-    let lo = 0,
-      hi = 0;
-    for (let k = from; k < to; k += Math.max(1, Math.floor((to - from) / 80))) {
-      lo = Math.min(lo, a.channels[0][k]);
-      hi = Math.max(hi, a.channels[0][k]);
-    }
-    g.fillRect(x, 80 - hi * 75, 1, Math.max(1, (hi - lo) * 75));
-  }
+  paintWave(canvas, a.channels, first, last, a);
   for (const [n, color] of [
     [a.start, '#b2fa74'],
     [a.end, '#b2fa74'],
@@ -236,8 +248,14 @@ function samples(host, ui) {
     'Loop point': a.loopPoint ?? 0,
     'Rate Hz': a.rate,
     Pitch: a.pitch,
-  }))
-    control(r, label + ' · ' + v, () => ui.sampleField(label), label);
+  })) {
+    const button = control(r, label, () => ui.sampleField(label), label);
+    button.className = 'sample-register';
+    const formatted =
+      Number.isInteger(v) && v >= 0 && label !== 'Pitch' ? String(v).padStart(6, '0') : String(v);
+    button.append(element('output', '', formatted));
+    button.ariaDescription = formatted;
+  }
 }
 function envelope(host, ui) {
   const { curve, point } = ui.s,
@@ -405,18 +423,24 @@ export function workDeck(host, ui) {
           .find((b) => b.ariaLabel === active)
           ?.focus({ preventScroll: true });
     }
-    if (page === 'Jam')
+    if (page === 'Jam') {
+      const time = host.querySelector('.jam-clock time');
+      const elapsed = ui.jam.elapsed();
+      if (time.textContent !== elapsed) time.textContent = elapsed;
+      const beat = ui.jam.beat();
       host
         .querySelectorAll('.jam-clock i')
-        .forEach((el, i) => el.classList.toggle('lit', ui.jam.beat() === i));
-    if (page === 'Jam')
+        .forEach((el, i) => el.classList.toggle('lit', beat === i));
       host.querySelectorAll('[data-pad]').forEach((b) => {
         const state = ui.jam.padState(+b.dataset.bank, +b.dataset.pad);
         b.ariaPressed = String(state === 'queued' || state === 'playing');
         if (b.dataset.state !== state && state === 'playing')
           b.closest('.work-player').querySelector('.jam-sound').textContent = b.dataset.sound;
-        b.dataset.state = state;
+        if (b.dataset.state !== state) b.dataset.state = state;
       });
+      for (const bank of host.querySelectorAll('.work-player'))
+        bank.querySelector('.jam-go').hidden = !bank.querySelector('[data-state="playing"]');
+    }
     if (page === 'CD') {
       const cd = ui.cd,
         t = cd.player.currentTime,
