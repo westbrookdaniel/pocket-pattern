@@ -37,6 +37,7 @@ async function session(wav, run, consoleMode = false) {
   try {
     const context = await browser.newContext({ viewport: { width: 840, height: 780 } });
     const page = await context.newPage();
+    page.setDefaultTimeout(15000);
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(url);
@@ -53,6 +54,10 @@ async function session(wav, run, consoleMode = false) {
 }
 try {
   await session(root + 'src/audio/example.wav', async (page, button) => {
+    await button('Check mic').click();
+    await page.waitForFunction(() => document.querySelector('#input-level').value > 0);
+    await button('Stop mic check').click();
+    assert.ok(await page.locator('#input-level').isHidden());
     await button('Record drums').click();
     await button('Finish take').waitFor();
     await page.waitForTimeout(4300);
@@ -60,6 +65,9 @@ try {
     await page.getByRole('heading', { name: 'Check the pulse' }).waitFor();
     assert.ok((await page.locator('#Drums [aria-pressed="true"]').count()) > 2);
     const bpm = await page.getByLabel('Take tempo in BPM').inputValue();
+    await button('Re-quantize').click();
+    await button('Shift earlier 10 ms').click();
+    assert.match(await page.locator('#detection-summary').textContent(), /hits.*uncertain/);
     await button('Hear pulse').click();
     await button('Stop take').click();
     await button('Use ' + bpm + ' BPM').click();
@@ -74,14 +82,19 @@ try {
     await button('Stop').click();
     await page.reload();
     assert.equal(await page.locator('#rate').textContent(), bpm);
+    await button('History').click();
+    await button('Preview take').click();
+    await button('Stop preview').click();
+    await button('Use take').click();
     await page.locator('#settings summary').click();
-    await button('Record kick').click();
+    await button('Start guided setup').click();
     await button('Finish take').waitFor();
     await page.waitForTimeout(1750);
     await button('Finish take').click();
     await page.waitForFunction(() =>
       document.querySelector('#message').textContent.includes('examples learned'),
     );
+    await button('Next: record snare ×3').waitFor();
     await page.setViewportSize({ width: 370, height: 720 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await button('New pattern').click();
@@ -137,6 +150,9 @@ try {
       await page
         .getByRole('heading', { name: 'Check your ' + track.toLowerCase() + ' take' })
         .waitFor({ timeout: 15000 });
+      assert.ok(await page.locator('.pitch-trace').isVisible());
+      await page.locator('#scale').selectOption('major');
+      await page.getByLabel('Scale root').selectOption('0');
       await button('Keep take').click();
       assert.ok((await page.locator('#' + track + ' [aria-pressed="true"]').count()) > 2);
     }

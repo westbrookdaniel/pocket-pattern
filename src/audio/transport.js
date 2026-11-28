@@ -59,8 +59,8 @@ export class Transport {
     this.count = count;
     this.tick = tick;
     if (countIn)
-      for (let i = 2; i > 0; i--)
-        this.synth.note('Click', i === 2 ? 1 : 0, 0.85, start - i * tick * 4, 0.03);
+      for (let i = 4; i > 0; i--)
+        this.synth.note('Click', i === 4 ? 1 : 0, 0.85, start - i * tick * 4, 0.03);
     if (buffer) {
       this.source = this.ctx.createBufferSource();
       this.source.buffer = buffer;

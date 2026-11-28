@@ -16,10 +16,10 @@ function installProcessor(ctx) {
   return installed.get(ctx);
 }
 
-export async function openCapture(ctx, onFailure) {
+export async function requestMic() {
   if (!navigator.mediaDevices?.getUserMedia)
     throw Error('Open the app on localhost or HTTPS to use the mic.');
-  const stream = await navigator.mediaDevices.getUserMedia({
+  return navigator.mediaDevices.getUserMedia({
     audio: {
       channelCount: 1,
       echoCancellation: false,
@@ -27,6 +27,10 @@ export async function openCapture(ctx, onFailure) {
       autoGainControl: false,
     },
   });
+}
+
+export async function openCapture(ctx, onFailure) {
+  const stream = await requestMic();
   let input,
     node,
     onState,
@@ -95,6 +99,7 @@ export async function openCapture(ctx, onFailure) {
     };
     ctx.addEventListener('statechange', onState);
     return {
+      settings: mic.getSettings?.() ?? {},
       preview: () => levels,
       get revision() {
         return chunks.length;

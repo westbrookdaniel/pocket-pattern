@@ -40,6 +40,37 @@ export function loadLibrary(legacy) {
       lib.deleted.every(validEntry) &&
       Number.isSafeInteger(lib.next)
     ) {
+      // Thumbnails are optional. Keep older libraries and skip unreadable take previews.
+      for (const entry of [...lib.entries, ...lib.deleted]) {
+        if (entry.takes === undefined) continue;
+        entry.takes = (Array.isArray(entry.takes) ? entry.takes : [])
+          .filter((t) => {
+            if (
+              !t ||
+              !Number.isFinite(t.time) ||
+              !['Drums', 'Lead', 'Bass'].includes(t.track) ||
+              !Number.isInteger(t.first) ||
+              t.first < 0 ||
+              !Number.isInteger(t.count) ||
+              t.count < 1 ||
+              t.first + t.count > 256 ||
+              !Array.isArray(t.peaks) ||
+              t.peaks.length !== 64 ||
+              !t.peaks.every((v) => Number.isInteger(v) && v >= 0 && v <= 255)
+            )
+              return false;
+            const pattern = blankPattern();
+            pattern.bpm = t.bpm;
+            pattern.bars = Math.ceil((t.first + t.count) / 16);
+            pattern.tracks[t.track] = t.notes;
+            return (
+              Number.isFinite(t.bpm) &&
+              validPattern(pattern) &&
+              t.notes.every((n) => n.step >= t.first && n.step + n.length <= t.first + t.count)
+            );
+          })
+          .slice(-16);
+      }
       if (recovery) {
         lastRead = recovery.base;
         latest = recovery.text;

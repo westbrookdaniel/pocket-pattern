@@ -487,6 +487,7 @@ export function startStudio(voice) {
   };
   for (const operation of ['undo', 'redo'])
     $('project-' + operation).onclick = () => {
+      if (!fileActionAllowed()) return;
       state[operation]();
       refreshPlayback();
       render();

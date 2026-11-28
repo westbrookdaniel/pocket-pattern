@@ -1,3 +1,5 @@
+import { recordingLatency, snapPitch, alignOffset, thumbnail } from './analysis/take-review.js';
+import { inputMonitor } from './ui/input-monitor.js';
 import { startStudio } from './studio/index.js';
 import './ui/tracks.js';
 import { $, key, takeControls } from './ui/controls.js';
@@ -42,6 +44,25 @@ let latest = {},
   timeout,
   generation = 0,
   guideStart = null;
+const stopMonitoring = inputMonitor(
+  $('check-mic'),
+  $('input-level'),
+  () => transport.ready(),
+  message,
+);
+['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'].forEach((n, i) =>
+  $('tonic').add(new Option(n, i)),
+);
+for (const id of ['tonic', 'scale'])
+  $(id).onchange = () => {
+    if (!pending) return;
+    stop();
+    pending.root = +$('tonic').value;
+    pending.scale = $('scale').value;
+    grids[track].fit(previewPattern().tracks[track]);
+    render();
+  };
+let guidedStep = null;
 const compact = matchMedia('(max-width:540px)');
 let firstStep = 0,
   marked = -1,
@@ -90,6 +111,8 @@ function resumeDraft() {
   mode = pending ? 'review' : 'idle';
 }
 function changePattern(change) {
+  stopMonitoring();
+  guidedStep = null;
   generation++;
   stop();
   drafts[track] = pending;
@@ -118,6 +141,7 @@ function cancel() {
   stop();
   mode = 'idle';
   training = null;
+  guidedStep = null;
   pending = null;
   delete drafts[track];
   guideStart = null;
@@ -135,7 +159,13 @@ function fail(error) {
 }
 function takeNotes() {
   const { first, count } = pending.range;
-  let events = pending.events,
+  let events =
+      track === 'Drums' || !pending.scale
+        ? pending.events
+        : pending.events.map((e) => ({
+            ...e,
+            pitch: snapPitch(e.pitch, pending.root, pending.scale),
+          })),
     offset = pending.offset;
   if (pending.range.stepAt) {
     const stepAt = pending.range.stepAt,
@@ -174,6 +204,7 @@ function updateGrid() {
     busy = mode !== 'idle';
   const notes = previewPattern().tracks[track];
   grids[track].show(notes, firstStep, columns, busy, total);
+  if (pending?.contour?.length) grids[track].trace(pending, firstStep);
   $('section').textContent = 'Bar ' + (bar + 1) + ' · ' + (firstStep === start ? '1–2' : '3–4');
   $('earlier').disabled = firstStep === 0;
   $('later').disabled = firstStep >= total - columns;
@@ -219,7 +250,17 @@ function render() {
   }
   const busy = mode !== 'idle';
   updateGrid();
-  showLibrary(library, entry, busy && mode !== 'review', restoreVersion, recover);
+  showLibrary(
+    library,
+    entry,
+    busy && mode !== 'review',
+    restoreVersion,
+    recover,
+    auditionSaved,
+    restoreSaved,
+    playing,
+    mode === 'idle',
+  );
   $('undo').disabled = !entry.history.length || busy;
   $('play').disabled = (!pattern.bpm && !pending) || (busy && mode !== 'review');
   $('play').dataset.symbol = playing === 'loop' ? 'stop' : 'play';
@@ -259,6 +300,37 @@ function render() {
       ? counts + '. Record all three sounds to activate your profile.'
       : 'Using the built-in drum model.';
   $('source-label').setAttribute('aria-live', 'off');
+  $('check-mic').hidden = mode !== 'idle';
+  $('countdown').hidden =
+    mode !== 'recording' || guideStart === null || transport.ctx.currentTime >= guideStart;
+  $('take-analysis').hidden = mode !== 'review';
+  if (pending) {
+    const doubtful = pending.events.filter((e) => e.uncertain).length;
+    const count = pending.events.length;
+    $('detection-summary').textContent =
+      count +
+      (track === 'Drums' ? ' hits' : ' notes') +
+      ' · ' +
+      doubtful +
+      ' uncertain' +
+      (doubtful ? ' (amber)' : '') +
+      (pending.latency
+        ? ' · estimated device latency ' + Math.round(pending.latency * 1000) + ' ms'
+        : '');
+    $('pitch-choice').hidden = track === 'Drums';
+    $('scale').value = pending.scale;
+    $('tonic').value = pending.root;
+    $('tonic').disabled = !pending.scale;
+  }
+  for (const [i, b] of Array.from($('training').querySelectorAll('[data-class]')).entries()) {
+    b.ariaLabel = b.textContent;
+    b.dataset.ready = String(voice[i].length >= 3);
+    b.ariaDescription = voice[i].length + ' examples saved';
+  }
+  $('guide-voice').textContent =
+    guidedStep !== null
+      ? 'Next: record ' + ['kick', 'snare', 'hat'][guidedStep] + ' ×3'
+      : 'Start guided setup';
   const view = pending ?? latest[track];
   drawWave($('scope'), view);
   $('listen-head').hidden = playing !== 'raw';
@@ -311,6 +383,16 @@ function accept() {
   firstStep = pending.range.first;
   const target = pending.range.onKeep;
   const captured = target ? takeNotes() : null;
+  const take = {
+    time: Date.now(),
+    track,
+    bpm: pending.bpm,
+    first: pending.range.first,
+    count: pending.range.count,
+    notes: takeNotes(),
+    peaks: thumbnail(pending.peaks),
+  };
+  entry.takes = [...(entry.takes ?? []), take].slice(-16);
   latest[track] = pending;
   delete drafts[track];
   pending = null;
@@ -321,7 +403,7 @@ function accept() {
   render();
   target?.(captured);
 }
-function makePending(raw, offset, range) {
+function makePending(raw, offset, range, latency = 0) {
   const analysis = analyzeTake(raw, track, voice, pattern.bpm ? null : range.count);
   if (!analysis.events.length)
     throw Error(
@@ -336,6 +418,9 @@ function makePending(raw, offset, range) {
     bpm,
     offset: offset ?? analysis.tempo?.offset ?? analysis.events[0].time,
     guessed: !!analysis.tempo,
+    latency,
+    root: 0,
+    scale: '',
   };
   mode = 'review';
   firstStep = range.first;
@@ -344,6 +429,7 @@ function makePending(raw, offset, range) {
 }
 async function record(label = null, singleBar = false, punch = null) {
   if (mode !== 'idle') return;
+  stopMonitoring();
   message();
   stop();
   captureRange = singleBar ? { first: barStart(), count: BAR_STEPS } : fullRange();
@@ -373,7 +459,7 @@ async function record(label = null, singleBar = false, punch = null) {
     let seconds = label !== null ? 18 : Math.max(22, captureRange.count * 0.5 + 2);
     if (pattern.bpm && label === null) {
       const beat = 60 / pattern.bpm;
-      guideStart = ctx.currentTime + 2 * beat + 0.12;
+      guideStart = ctx.currentTime + 4 * beat + 0.12;
       const guide = buffer ? { ...pattern, tracks: {} } : pattern;
       transport.play(() => guide, {
         buffer,
@@ -384,7 +470,11 @@ async function record(label = null, singleBar = false, punch = null) {
         countIn: true,
       });
       seconds =
-        guideStart - ctx.currentTime + (buffer?.duration ?? (captureRange.count / 4) * beat) + 0.12;
+        guideStart -
+        ctx.currentTime +
+        (buffer?.duration ?? (captureRange.count / 4) * beat) +
+        recordingLatency(ctx, handle.settings) +
+        0.12;
     }
     timeout = setTimeout(() => finish(), seconds * 1000);
   } catch (e) {
@@ -411,13 +501,15 @@ async function finish() {
       voice[training] = hits.slice(0, 60).map((h) => drumFeatures(s, h.time));
       const saved = saveVoice(voice);
       const count = voice[training].length;
+      if (guidedStep === training) guidedStep = training < 2 ? training + 1 : null;
       training = null;
       mode = 'idle';
       render();
       message(count + ' examples learned.' + (saved ? '' : ' This visit only.'));
     } else {
       const offset = guideStart === null ? null : guideStart - raw.startTime;
-      makePending(raw, offset, captureRange);
+      const latency = offset === null ? 0 : recordingLatency(transport.ctx, handle.settings);
+      makePending(raw, offset === null ? null : offset + latency, captureRange, latency);
     }
   } catch (e) {
     if (id === generation) fail(e);
@@ -476,6 +568,16 @@ const actions = {
   demo,
   bpm: adjustTempo,
   nudge,
+  earlier: () => {
+    stop();
+    pending.offset += 0.01;
+    render();
+  },
+  align: () => {
+    stop();
+    pending.offset = alignOffset(pending.events, pending.offset, pending.bpm, pending.range.stepAt);
+    render();
+  },
   record: () => record(null),
   hear: () => hear().catch(fail),
 };
@@ -496,6 +598,61 @@ function loadVersion(next) {
   persist();
   render();
 }
+async function auditionSaved(take) {
+  const same = playing === take;
+  stop();
+  const id = ++generation;
+  if (same) {
+    render();
+    return;
+  }
+  try {
+    await transport.ready();
+    if (id !== generation || !$('history-dialog').open) return;
+    playing = take;
+    transport.play(() => ({ bpm: take.bpm, tracks: { [take.track]: take.notes } }), {
+      first: take.first,
+      count: take.count,
+      once: true,
+      onEnd: () => {
+        playing = null;
+        render();
+      },
+    });
+    render();
+  } catch (e) {
+    message(e.message, true);
+  }
+}
+function restoreSaved(take) {
+  if (mode !== 'idle' || take.first + take.count > stepsIn(pattern)) return;
+  stop();
+  generation++;
+  commit(
+    {
+      ...pattern,
+      bpm: pattern.bpm ?? take.bpm,
+      tracks: {
+        ...pattern.tracks,
+        [take.track]: replaceRange(pattern.tracks[take.track], take.first, take.count, take.notes),
+      },
+    },
+    'restoring ' + take.track + ' take',
+  );
+  delete latest[take.track];
+  delete drafts[take.track];
+  $('history-dialog').close();
+  document.querySelector('track-tab[value="' + take.track + '"] button').click();
+  firstStep = take.first;
+  grids[take.track].fit(pattern.tracks[take.track]);
+  render();
+}
+$('history-dialog').addEventListener('close', () => {
+  if (playing && typeof playing === 'object') {
+    stop();
+    render();
+  }
+});
 function restoreVersion(i) {
   const next = entry.history[i].pattern;
   remember(entry, next, 'restoring a version');
@@ -562,8 +719,17 @@ $('set-tempo').onclick = () => {
   message();
   render();
 };
-for (const [i, name] of ['Kick', 'Snare', 'Hat'].entries())
-  $('training').append(key('Record ' + name.toLowerCase(), () => record(i)));
+const guide = key('Start guided setup', () => {
+  guidedStep ??= 0;
+  record(guidedStep);
+});
+guide.id = 'guide-voice';
+$('training').append(guide);
+for (const [i, name] of ['Kick', 'Snare', 'Hat'].entries()) {
+  const b = key('Record ' + name.toLowerCase(), () => record(i));
+  b.dataset.class = i;
+  $('training').append(b);
+}
 const observer = new MutationObserver(() => {
   const selected = document
     .querySelector('track-tab button[aria-selected="true"]')
@@ -581,6 +747,12 @@ const observer = new MutationObserver(() => {
 });
 for (const tab of document.querySelectorAll('track-tab button'))
   observer.observe(tab, { attributes: true, attributeFilter: ['aria-selected'] });
+for (const name of ['Lead', 'Bass']) {
+  const grid = grids[name];
+  new ResizeObserver(() => {
+    if (track === name && pending?.contour?.length) grid.trace(pending, firstStep);
+  }).observe(grid.host);
+}
 new ResizeObserver(() => drawWave($('scope'), pending ?? latest[track])).observe($('scope'));
 
 function requestDisplay() {
@@ -607,9 +779,12 @@ function animate() {
     let status =
       'Recording · ' + Math.floor(elapsed / 60) + ':' + String(elapsed % 60).padStart(2, '0');
     if (guideStart !== null) {
-      if (now < guideStart)
-        status = 'Count in · ' + Math.min(2, Math.ceil(((guideStart - now) * pattern.bpm) / 60));
-      else if (step >= 0)
+      $('countdown').hidden = now >= guideStart;
+      if (now < guideStart) {
+        const count = Math.min(4, Math.ceil(((guideStart - now) * pattern.bpm) / 60));
+        $('countdown').textContent = count;
+        status = 'Count in · ' + count;
+      } else if (step >= 0)
         status =
           'Bar ' + (1 + Math.floor(step / 16)) + ' · beat ' + (1 + Math.floor((step % 16) / 4));
     }

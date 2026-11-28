@@ -68,7 +68,7 @@ export function distance(a, b) {
   for (let i = 0; i < a.length; i++) cost += (a[i] - b[i]) ** 2;
   return cost;
 }
-export function drumClass(features, groups) {
+function classification(features, groups) {
   // Three nearest neighbours vote, weighted by distance. A group's size
   // cannot drown out the others merely by contributing many distant hits.
   const candidates = groups.flatMap((group, label) =>
@@ -77,14 +77,23 @@ export function drumClass(features, groups) {
   const votes = [0, 0, 0];
   for (const { label, d } of candidates.sort((a, b) => a.d - b.d).slice(0, 3))
     votes[label] += 1 / (0.001 + d);
-  return votes.indexOf(Math.max(...votes));
+  const label = votes.indexOf(Math.max(...votes));
+  return { label, confidence: votes[label] / (votes.reduce((a, b) => a + b, 0) || 1) };
+}
+export function drumClass(features, groups) {
+  return classification(features, groups).label;
 }
 export const drumPitches = [36, 38, 42];
 export function transcribeDrums(samples, attacks, groups) {
-  return attacks.map(({ time, strength }) => ({
-    time,
-    duration: 0,
-    velocity: Math.min(1, 0.48 + 0.52 * Math.sqrt(strength)),
-    pitch: drumPitches[drumClass(drumFeatures(samples, time), groups)],
-  }));
+  return attacks.map(({ time, strength }) => {
+    const { label, confidence } = classification(drumFeatures(samples, time), groups);
+    return {
+      time,
+      duration: 0,
+      velocity: Math.min(1, 0.48 + 0.52 * Math.sqrt(strength)),
+      pitch: drumPitches[label],
+      confidence,
+      uncertain: confidence < 0.72,
+    };
+  });
 }

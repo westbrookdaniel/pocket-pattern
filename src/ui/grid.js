@@ -48,7 +48,11 @@ export class Grid {
       if (!g || g.id !== e.pointerId) return;
       const cell = destination(e);
       this.cancelDrag();
-      if (cell) this.change(g.cell, cell, g.resize && cell !== g.cell);
+      if (cell) {
+        const changed = !this.locked;
+        this.change(g.cell, cell, g.resize && cell !== g.cell);
+        if (changed && e.pointerType === 'touch') navigator.vibrate?.(8);
+      }
     });
     host.addEventListener('lostpointercapture', (e) => {
       if (e.pointerId === this.gesture?.id) this.cancelDrag();
@@ -86,6 +90,47 @@ export class Grid {
         this.focus = i;
       }
     });
+  }
+  trace(take, start) {
+    const canvas = document.createElement('canvas'),
+      host = this.host;
+    host.querySelector('.pitch-trace')?.remove();
+    canvas.className = 'pitch-trace';
+    canvas.ariaHidden = 'true';
+    const cells = host.querySelectorAll('.pad');
+    if (!cells.length || !host.clientWidth) return;
+    const a = cells[0].getBoundingClientRect(),
+      b = cells[cells.length - 1].getBoundingClientRect(),
+      base = host.getBoundingClientRect();
+    const width = b.right - a.left,
+      height = b.bottom - a.top;
+    if (!width || !height) return;
+    Object.assign(canvas.style, {
+      left: a.left - base.left + 'px',
+      top: a.top - base.top + 'px',
+      width: width + 'px',
+      height: height + 'px',
+    });
+    canvas.width = Math.ceil(width * devicePixelRatio);
+    canvas.height = Math.ceil(height * devicePixelRatio);
+    const g = canvas.getContext('2d');
+    g.scale(devicePixelRatio, devicePixelRatio);
+    g.strokeStyle = '#ffe8a7';
+    g.lineWidth = 1.5;
+    g.beginPath();
+    let prev = -1;
+    for (const point of take.contour) {
+      const t = point.time - take.offset;
+      const step =
+        take.range.first + (take.range.stepAt ? take.range.stepAt(t) : (t * take.bpm) / 15);
+      const x = ((step - start) * width) / this.columns,
+        y = ((this.low + 12.5 - point.pitch + (this.track === 'Bass' ? 12 : 0)) * height) / 13;
+      if (point.time - prev > 0.04) g.moveTo(x, y);
+      else g.lineTo(x, y);
+      prev = point.time;
+    }
+    g.stroke();
+    host.append(canvas);
   }
   fit(notes) {
     if (!notes.length || this.track === 'Drums') return;

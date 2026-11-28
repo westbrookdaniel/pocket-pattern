@@ -91,6 +91,20 @@ export function songView(frame, actions) {
   const work = root.querySelector('.work-deck'),
     timeline = root.querySelector('.song-timeline');
   const renderDeck = actions.decks(work);
+  const history = document.createElement('div');
+  history.className = 'project-history-keys';
+  for (const [name, glyph] of [
+    ['undo', 'Undo'],
+    ['redo', 'Redo'],
+  ]) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.ariaLabel = (name === 'undo' ? 'Undo' : 'Redo') + ' song edit';
+    b.title = b.ariaLabel;
+    b.textContent = glyph;
+    b.onclick = actions[name];
+    history.append(b);
+  }
   for (const b of root.querySelectorAll('[data-cmd]')) b.onclick = actions[b.dataset.cmd];
   for (const b of root.querySelectorAll('[data-tool]'))
     b.onclick = () => actions.tool(b.dataset.tool);
@@ -109,6 +123,10 @@ export function songView(frame, actions) {
     root,
     render({ song, s, pos, clock, status, detail, samples, panel }) {
       root.dataset.screen = panel || s.page;
+      const barHost = root.querySelector(panel ? '.panel-console-title' : '.song-tools');
+      if (history.parentNode !== barHost) barHost.append(history);
+      history.children[0].disabled = document.getElementById('project-undo').disabled;
+      history.children[1].disabled = document.getElementById('project-redo').disabled;
       chooser.textContent =
         (panel
           ? ({ Voice: 'Voice', Mixer: 'Mixer', Samples: 'Sampler', Video: 'Video', Riff: 'Riff' }[

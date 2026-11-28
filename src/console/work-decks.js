@@ -428,6 +428,7 @@ export function workDeck(host, ui) {
       const elapsed = ui.jam.elapsed();
       if (time.textContent !== elapsed) time.textContent = elapsed;
       const beat = ui.jam.beat();
+      host.dataset.downbeat = String(beat === 0);
       host
         .querySelectorAll('.jam-clock i')
         .forEach((el, i) => el.classList.toggle('lit', beat === i));

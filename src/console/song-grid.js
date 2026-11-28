@@ -273,6 +273,75 @@ export function songGrid(host, actions, image) {
     }
     render();
   }
+  function zoom(targetWidth, x, y, anchor) {
+    if (!width || !height || state.world) return;
+    const rect = viewport.getBoundingClientRect();
+    const next = Math.round(
+      Math.min(144, Math.max(matchMedia('(pointer:coarse)').matches ? 44 : 28, targetWidth)),
+    );
+    const col = anchor?.col ?? (viewport.scrollLeft + x - rect.left) / width;
+    const lane = anchor?.lane ?? (viewport.scrollTop + y - rect.top) / height;
+    const rowHeight = Math.round((height * next) / width);
+    host.style.setProperty('--cell-w', next + 'px');
+    host.style.setProperty('--row-h', rowHeight + 'px');
+    size(false);
+    viewport.scrollLeft = col * next - (x - rect.left);
+    viewport.scrollTop = lane * rowHeight - (y - rect.top);
+    render();
+  }
+  viewport.addEventListener(
+    'wheel',
+    (e) => {
+      if (!e.ctrlKey || state.world) return;
+      e.preventDefault();
+      zoom(width * Math.exp(-e.deltaY * 0.015), e.clientX, e.clientY);
+    },
+    { passive: false },
+  );
+  let pinch;
+  function fingers(touches) {
+    const [a, b] = touches;
+    return {
+      d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
+      x: (a.clientX + b.clientX) / 2,
+      y: (a.clientY + b.clientY) / 2,
+    };
+  }
+  viewport.addEventListener(
+    'touchstart',
+    (e) => {
+      if (e.touches.length !== 2 || state.world) return;
+      e.preventDefault();
+      releaseHold();
+      marquee = null;
+      touchMove = null;
+      box.hidden = true;
+      suppress = true;
+      const { d, x, y } = fingers(e.touches),
+        rect = viewport.getBoundingClientRect();
+      pinch = {
+        width,
+        d: Math.max(1, d),
+        col: (viewport.scrollLeft + x - rect.left) / width,
+        lane: (viewport.scrollTop + y - rect.top) / height,
+      };
+    },
+    { passive: false },
+  );
+  viewport.addEventListener(
+    'touchmove',
+    (e) => {
+      if (!pinch || e.touches.length !== 2) return;
+      e.preventDefault();
+      const { d, x, y } = fingers(e.touches);
+      zoom((pinch.width * d) / pinch.d, x, y, pinch);
+    },
+    { passive: false },
+  );
+  for (const event of ['touchend', 'touchcancel'])
+    viewport.addEventListener(event, () => {
+      pinch = null;
+    });
   viewport.addEventListener('scroll', render, { passive: true });
   new ResizeObserver(() => size(false)).observe(viewport);
   cells.onclick = (e) => {
@@ -464,6 +533,10 @@ export function songGrid(host, actions, image) {
         song?.id !== next.id || lastBar !== s.bar || lastLane !== s.lane || lastWorld !== s.world;
       song = next;
       state = s;
+      if (lastWorld !== s.world) {
+        host.style.removeProperty('--cell-w');
+        host.style.removeProperty('--row-h');
+      }
       host.classList.toggle('world', s.world);
       host.classList.toggle('pencil-tool', s.tool === 'Pencil');
       size(follow);

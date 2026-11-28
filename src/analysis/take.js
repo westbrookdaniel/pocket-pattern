@@ -8,18 +8,20 @@ import baseModel from './model.json' with { type: 'json' };
 export function analyzeTake(raw, track, voice, tempoSteps) {
   const samples = resample(raw.samples, raw.rate);
   let events, pulse;
+  const contour = [];
   if (track === 'Drums') {
     pulse = drumOnsets(samples);
     // A partial calibration should not bias the three-way decision.
     const groups = voice.every((g) => g.length >= 3) ? voice : baseModel.groups;
     events = transcribeDrums(samples, pulse, groups);
   } else {
-    events = melodyNotes(samples);
+    events = melodyNotes(samples, contour);
     pulse = events;
   }
   return {
     raw,
     events,
+    contour,
     tempo: tempoSteps === null ? null : estimateTempo(pulse, tempoSteps),
     peaks: waveform(raw.samples),
     duration: raw.samples.length / raw.rate,

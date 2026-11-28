@@ -34,6 +34,13 @@ export async function checkSongLayout(page, button) {
   await page.waitForFunction(
     () => document.querySelector('.song-play').getAttribute('aria-pressed') === 'true',
   );
+  const playhead = page.locator('.song-playhead');
+  await playhead.waitFor({ state: 'visible' });
+  const start = await playhead.evaluate((el) => parseFloat(el.style.left));
+  await page.waitForFunction(
+    (x) => parseFloat(document.querySelector('.song-playhead').style.left) > x,
+    start,
+  );
   assert.equal(await button('World view').getAttribute('aria-pressed'), 'false');
   await page.keyboard.press('Space');
   await page.waitForFunction(
@@ -70,6 +77,32 @@ export async function checkSongLayout(page, button) {
   assert.equal(await button('Track 1, bar 1').getAttribute('title'), 'Sync pulse');
   const phone = await dimensions(390, 844);
   const cdp = await page.context().newCDPSession(page);
+  const nav = await button('Song track').boundingBox();
+  assert.ok(nav.y > 700);
+  const atGrid = await grid.boundingBox(),
+    beforeWidth = await button('Track 2, bar 2').evaluate((b) => b.offsetWidth);
+  const dispatch = (type, points) =>
+    cdp.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: points.map(([x, y], i) => ({ x, y, id: i + 1 })),
+    });
+  const y = atGrid.y + 60,
+    x = atGrid.x + 100;
+  await dispatch('touchStart', [
+    [x - 20, y],
+    [x + 20, y],
+  ]);
+  await dispatch('touchMove', [
+    [x - 32, y],
+    [x + 32, y],
+  ]);
+  await dispatch('touchEnd', []);
+  assert.ok(
+    await grid.evaluate(
+      (el, old) => el.querySelector('.song-row button').offsetWidth > old,
+      beforeWidth,
+    ),
+  );
   const cell = await button('Track 2, bar 2').boundingBox();
   await cdp.send('Input.dispatchTouchEvent', {
     type: 'touchStart',

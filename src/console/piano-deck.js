@@ -8,10 +8,12 @@ export function pianoDeck(host, ui) {
   if (!riff) return control(row(host), 'Create riff', ui.createRiff);
   const part = group(host, riff.name, 'piano-module'),
     channels = row(part);
+  const channelBank = element('div', 'riff-channel-bank');
+  channelBank.ariaLabel = 'Riff channels';
   for (let i = 0; i < (riff.channels ?? 1); i++)
     control(
-      channels,
-      'Ch ' + (i + 1),
+      channelBank,
+      String(i + 1).padStart(2, '0'),
       () => ui.chooseChannel(i),
       'Riff channel ' + (i + 1),
       i === (s.channel ?? 0),
@@ -31,7 +33,7 @@ export function pianoDeck(host, ui) {
   }
   const scroll = element('div', 'work-grid-scroll'),
     grid = element('div', 'work-roll');
-  shell.append(octaves, scroll);
+  shell.append(channelBank, octaves, scroll);
   part.append(shell, nav, channels);
   scroll.append(grid);
   grid.append(element('b', '', 'Pitch'));
@@ -89,7 +91,13 @@ export function pianoDeck(host, ui) {
       b.dataset.pitch = pitch;
       b.dataset.index = index;
       if (n) b.className = 'piano-note' + (n.step + n.length - 1 === at ? ' note-end' : '');
-      if (n) b.style.setProperty('--velocity', String(n.velocity ?? 0.8));
+      if (n) {
+        b.style.setProperty('--velocity', String(n.velocity ?? 0.8));
+        if (b.textContent) {
+          const index = element('span', 'note-index', b.textContent);
+          b.replaceChildren(index);
+        }
+      }
     }
   }
   grid.onpointerdown = (e) => {

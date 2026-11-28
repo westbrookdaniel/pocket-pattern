@@ -1,6 +1,7 @@
 import { node, button } from './controls.js';
 import { limits, modes } from './project.js';
 import { conductor, reverbRoomLabel, reverbRooms } from '../sequencer/conductor.js';
+const mixerSizes = new WeakMap();
 export function mixer(host, s, laneId, change, select, live) {
   const bank = node('div', 'mix-bank'),
     editor = node('div', 'automation');
@@ -178,7 +179,29 @@ export function mixer(host, s, laneId, change, select, live) {
   channelTools.append(channelLabel, remove);
   editor.append(channelTools);
   const master = masterPanel(s, change, host.querySelector('.conductor-panel')?.open);
-  host.replaceChildren(bank, editor, master);
+  const previous = host.querySelector('.mix-bank')?.scrollLeft ?? 0;
+  const nav = node('div', 'mixer-pages');
+  for (const [label, dir] of [
+    ['Previous channels', -1],
+    ['Next channels', 1],
+  ]) {
+    const b = button(label, () =>
+      bank.scrollBy({ left: dir * Math.max(150, bank.clientWidth - 80), behavior: 'instant' }),
+    );
+    nav.append(b);
+  }
+  const sync = () => {
+    nav.hidden = bank.scrollWidth <= bank.clientWidth + 1;
+    nav.children[0].disabled = bank.scrollLeft < 1;
+    nav.children[1].disabled = bank.scrollLeft + bank.clientWidth >= bank.scrollWidth - 1;
+  };
+  bank.onscroll = sync;
+  host.replaceChildren(nav, bank, editor, master);
+  bank.scrollLeft = previous;
+  mixerSizes.get(host)?.disconnect();
+  const sizes = new ResizeObserver(sync);
+  sizes.observe(bank);
+  mixerSizes.set(host, sizes);
 }
 
 function field(row, label, input) {

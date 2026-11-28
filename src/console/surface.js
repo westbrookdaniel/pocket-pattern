@@ -153,6 +153,8 @@ export function surface() {
     menuObserver = null;
     menu = null;
     point = pendingPoint = null;
+    delete popup.dataset.layout;
+    popup.removeAttribute('data-filtered');
     popup.removeAttribute('style');
     popup.hidden = true;
 
@@ -165,8 +167,13 @@ export function surface() {
     if (restoreFocus?.isConnected) restoreFocus.focus({ preventScroll: true });
     restoreFocus = null;
   }
-  function open(title, items, { index = 0, side, audition, back, dragRiff, category } = {}) {
+  function open(
+    title,
+    items,
+    { index = 0, side, audition, back, dragRiff, category, layout, headings } = {},
+  ) {
     beginPopup();
+    if (layout) popup.dataset.layout = layout;
     popup.ariaLabel = category ? title + ' · ' + category : title;
     const h = document.createElement('header');
     if (songRoot) lettering(h, title);
@@ -191,6 +198,25 @@ export function surface() {
       b.type = 'button';
       b.textContent = name;
       b.ariaLabel = name;
+      function badge(text, className) {
+        const span = document.createElement('span');
+        span.className = className;
+        span.ariaHidden = 'true';
+        span.textContent = text;
+        b.prepend(span);
+      }
+      if (headings?.[name]) badge(headings[name], 'menu-group-name');
+      if (layout === 'controller') {
+        const face = ['Button 1', 'Button 2', 'Button 3', 'Button 4'].indexOf(name);
+        const shoulder = ['Shoulder 1', 'Shoulder 2', 'Shoulder 3', 'Shoulder 4'].indexOf(name);
+        if (face >= 0 || shoulder >= 0) {
+          b.dataset.socket = face >= 0 ? 'face' + face : 'shoulder' + shoulder;
+          badge(
+            face >= 0 ? ['△', '×', '○', '□'][face] : ['L1', 'R1', 'L2', 'R2'][shoulder],
+            'socket-face',
+          );
+        }
+      }
       b.onclick = () => {
         close();
         action();
@@ -270,6 +296,7 @@ export function surface() {
     const fold = (v) => v.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
     search.oninput = () => {
       const query = fold(search.value).trim();
+      popup.toggleAttribute('data-filtered', !!query);
       const words = query.split(/\s+/);
       const matches = rows.map((b) => {
         const label = fold(b.ariaLabel);

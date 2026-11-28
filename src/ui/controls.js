@@ -61,7 +61,7 @@ export function takeControls(state, actions) {
       ? 'Make at least three spaced hits, varying how loud you play.'
       : first
         ? 'Perform ' + (single ? 'one bar' : barsIn(pattern) + ' bars') + ', then finish the take.'
-        : 'Start after the two count-in clicks. Record ' +
+        : 'Start after the four count-in clicks. Record ' +
           (single ? 'one bar' : barsIn(pattern) + ' bars') +
           '.';
     add('Finish take', actions.finish, 'recording').dataset.symbol = 'stop';
@@ -96,6 +96,8 @@ export function takeControls(state, actions) {
         control.setAttribute('aria-disabled', String(!available));
       }
     }
+    add('Re-quantize', actions.align);
+    add('Shift earlier 10 ms', actions.earlier);
     add('Beat 1 ←', () => actions.nudge(-1));
     add('Beat 1 →', () => actions.nudge(1));
     add('Discard take', actions.cancel);

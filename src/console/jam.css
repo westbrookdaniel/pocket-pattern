@@ -297,8 +297,8 @@
     margin-left: 10px;
   }
   .work-banks .work-player .jam-shoulders button {
-    min-width: 43px;
-    min-height: 32px;
+    min-width: 44px;
+    min-height: 44px;
   }
 }
 
@@ -355,7 +355,19 @@
   }
   .work-banks .jam-go {
     font-size: 30px;
-    left: 2%;
+    left: 27%;
+  }
+  .work-banks :is(.bank-1, .bank-3) .jam-go {
+    left: auto;
+    right: 27%;
+  }
+  .work-banks .work-player .jam-shoulders {
+    left: 4px;
+    right: auto;
+  }
+  .work-banks :is(.bank-1, .bank-3) .jam-shoulders {
+    right: 4px;
+    left: auto;
   }
 }
 

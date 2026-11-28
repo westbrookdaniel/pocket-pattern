@@ -896,7 +896,43 @@ export function consolePlayer(api) {
       }
       if (regions.canPaste()) commands.unshift(['Paste regions', () => regions.command('v')]);
       if (!c) commands.unshift(['Place selected riff', paste]);
-      menu('Channel ' + digits(s.lane + 1, 2) + ' · Bar ' + digits(s.bar + 1), commands);
+      const groups = [
+        [
+          'Edit',
+          [
+            'Place selected riff',
+            'Cut regions',
+            'Copy regions',
+            'Paste regions',
+            'Delete riff',
+            'Undo',
+          ],
+        ],
+        [
+          'Riff',
+          [
+            'Riff editor',
+            'Riff library',
+            'Clone riff',
+            'Change riff volume',
+            'Re-record this occurrence',
+          ],
+        ],
+        ['Region', allowed],
+      ];
+      const ordered = [],
+        headings = {};
+      for (const [group, names] of groups) {
+        const rows = names
+          .map((name) => commands.find((item) => item[0] === name))
+          .filter((item) => item && !ordered.includes(item));
+        if (rows.length) headings[rows[0][0]] = group;
+        ordered.push(...rows);
+      }
+      menu('Channel ' + digits(s.lane + 1, 2) + ' · Bar ' + digits(s.bar + 1), ordered, {
+        layout: 'cell',
+        headings,
+      });
     } else menu('Song track', items);
   }
   function toggleWorld() {
@@ -1328,6 +1364,8 @@ export function consolePlayer(api) {
       }
     }),
     record: run(record),
+    undo: run(() => api.button('project-undo')),
+    redo: run(() => api.button('project-redo')),
     cycle: run(() => api.button('song-loop')),
     looping: api.looping,
     recording: () =>

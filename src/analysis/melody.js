@@ -20,11 +20,11 @@ function fundamental(frame) {
       c = diff[t + 1],
       denom = 2 * (a + c - 2 * b);
     const period = t + (denom ? (a - c) / denom : 0);
-    return Math.round(69 + 12 * Math.log2(RATE / 2 / period / 440));
+    return { pitch: 69 + 12 * Math.log2(RATE / 2 / period / 440), clarity: 1 - b };
   }
   return null;
 }
-export function melodyNotes(samples) {
+export function melodyNotes(samples, contour = []) {
   const hop = 160,
     frames = [];
   for (let start = 0; start + 600 < samples.length; start += hop) {
@@ -40,7 +40,12 @@ export function melodyNotes(samples) {
       { length: 300 },
       (_, i) => (samples[f.start + 2 * i] + samples[f.start + 2 * i + 1]) / 2,
     );
-    f.pitch = fundamental(frame);
+    const voice = fundamental(frame);
+    if (voice) {
+      f.pitch = Math.round(voice.pitch);
+      f.clarity = voice.clarity;
+      contour.push({ time: (f.start + 200) / RATE, pitch: voice.pitch });
+    }
   }
   const pitches = frames.map((f, i) => {
     if (f.pitch === null) return null;
@@ -61,6 +66,7 @@ export function melodyNotes(samples) {
       duration: ((i - first) * hop) / RATE,
       pitch,
       velocity: 0.8,
+      uncertain: i - first < 8 || median(frames.slice(first, i).map((f) => f.clarity ?? 0)) < 0.91,
     });
   }
   return notes;

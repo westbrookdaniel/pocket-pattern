@@ -68,8 +68,14 @@
             </div>
             <div class="scope-frame">
               <canvas id="scope" height="76" aria-label="Take waveform with beat markers"></canvas
-              ><i id="listen-head" hidden aria-hidden="true"></i>
+              ><output id="countdown" hidden aria-label="Count-in"></output><i id="listen-head" hidden aria-hidden="true"></i>
             </div>
+          </div>
+          <div class="mic-check"><button class="key" id="check-mic">Check mic</button><meter id="input-level" min="0" max="1" aria-label="Microphone input level" hidden></meter></div>
+          <div class="take-analysis" hidden id="take-analysis">
+            <span id="detection-summary"></span>
+            <label id="pitch-choice">Scale <select id="scale"><option value="">Chromatic</option><option value="major">Major</option><option value="minor">Minor</option></select>
+            <select id="tonic" aria-label="Scale root"></select></label>
           </div>
           <p id="hint" role="status"></p>
           <div id="tools" class="tools"></div>
