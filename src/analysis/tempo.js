@@ -1,6 +1,6 @@
-// The first performance is a two-bar phrase. Score the sixteenth grid,
+// Score the sixteenth grid,
 // common beat accents and phrase length. Its first attack is a provisional downbeat.
-export function estimateTempo(events) {
+export function estimateTempo(events, steps = 32) {
   if (events.length < 3) return null;
   const first = events[0].time,
     span = events.at(-1).time - first;
@@ -21,7 +21,8 @@ export function estimateTempo(events) {
         weight += w;
       }
       const last = span / step;
-      const lengthCost = last > 31.6 ? (last - 31.6) * 0.025 : Math.max(0, 27 - last) * 0.006;
+      const lengthCost =
+        last > steps - 0.4 ? (last - (steps - 0.4)) * 0.025 : Math.max(0, steps - 5 - last) * 0.006;
       const score = total / weight + lengthCost + 0.004 * Math.abs(Math.log2(bpm / 112));
       if (!best || score < best.score) best = { bpm, offset, score };
     }

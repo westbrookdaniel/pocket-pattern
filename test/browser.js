@@ -1,3 +1,4 @@
+import { checkStudio } from './studio-browser.js';
 import { checkGridInteraction } from './grid-interaction.js';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -31,6 +32,10 @@ async function session(wav, run) {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(url);
+    await page
+      .getByRole('navigation', { name: 'Studio views' })
+      .getByRole('button', { name: 'Voice', exact: true })
+      .click();
     const button = (name) => page.getByRole('button', { name, exact: true });
     await run(page, button);
     assert.deepEqual(errors, []);
@@ -61,7 +66,7 @@ try {
     await button('Stop').click();
     await page.reload();
     assert.equal(await page.locator('#rate').textContent(), bpm);
-    await page.locator('summary').click();
+    await page.locator('#settings summary').click();
     await button('Record kick').click();
     await button('Finish take').waitFor();
     await page.waitForTimeout(1750);
@@ -75,6 +80,11 @@ try {
     await button('Try example beat').click();
     await page.getByRole('heading', { name: 'Check the pulse' }).waitFor();
     assert.equal(await page.getByLabel('Take tempo in BPM').inputValue(), '108');
+    for (const other of ['Lead', 'Bass']) {
+      await page.getByRole('tab', { name: other }).click();
+      await button('Record ' + other.toLowerCase()).waitFor();
+    }
+    await page.getByRole('tab', { name: 'Drums' }).click();
     await button('½ tempo').click();
     assert.equal(await page.getByLabel('Take tempo in BPM').inputValue(), '54');
     await button('2× tempo').click();
@@ -111,7 +121,7 @@ try {
   const wav = join(tmp, 'voice.wav');
   writeWav(wav, samples, rate);
   await session(wav, async (page, button) => {
-    await page.locator('summary').click();
+    await page.locator('#settings summary').click();
     await button('Set tempo').click();
     for (const track of ['Lead', 'Bass']) {
       await page.getByRole('tab', { name: track }).click();
@@ -122,15 +132,52 @@ try {
       await button('Keep take').click();
       assert.ok((await page.locator('#' + track + ' [aria-pressed="true"]').count()) > 2);
     }
-    const p = await page.evaluate(() =>
-      JSON.parse(localStorage.getItem('pocket-pattern.session.v1')),
-    );
+    const saved = () =>
+      page.evaluate(() => {
+        const lib = JSON.parse(localStorage.getItem('pocket-pattern.library.v1'));
+        return lib.entries.find((e) => e.id === lib.current).pattern;
+      });
+    const p = await saved();
     assert.ok(p.tracks.Lead.some((n) => n.pitch === 57));
     assert.ok(p.tracks.Bass.some((n) => n.pitch === 45));
     assert.equal(p.bpm, 120);
+    await button('+ Add bar').click();
+    const copied = await saved();
+    assert.equal(copied.bars, 3);
+    assert.ok(copied.tracks.Bass.some((n) => n.step >= 32));
+    await button('Clear bar').click();
+    const cleared = await saved();
+    assert.deepEqual(cleared.tracks.Lead, copied.tracks.Lead);
+    assert.deepEqual(cleared.tracks.Bass, p.tracks.Bass);
+    await button('Undo').click();
+    assert.deepEqual(await saved(), copied);
+    await button('Re-record bar').click();
+    await button('Keep take').waitFor({ timeout: 10000 });
+    await button('Keep take').click();
+    const revised = await saved();
+    assert.deepEqual(revised.tracks.Lead, copied.tracks.Lead);
+    assert.deepEqual(revised.tracks.Drums, copied.tracks.Drums);
+    assert.deepEqual(
+      revised.tracks.Bass.filter((n) => n.step < 32),
+      p.tracks.Bass,
+    );
+    assert.ok(revised.tracks.Bass.some((n) => n.step >= 32));
+    await button('New pattern').click();
+    assert.equal((await saved()).bpm, null);
+    await page.getByLabel('Switch pattern').selectOption('1');
+    assert.deepEqual(await saved(), revised);
+    await button('Delete pattern').click();
+    await page.reload();
+    await button('History').click();
+    await button('Recover').click();
+    assert.deepEqual(await saved(), revised);
+    await button('History').click();
+    await button('Restore').first().click();
+    assert.deepEqual(await saved(), copied);
   });
+  await session(wav, (page) => checkStudio(page, tmp));
   console.log(
-    'Verified fake microphone drums, pulse review, playback, edits, undo, calibration, refresh, sung overdubs and narrow layout.',
+    'Verified microphone transcription and punch-in, editing, history, song arrangement, automation, jam recording, sample capture, portable projects, stereo export and mobile views.',
   );
 } finally {
   server.closeAllConnections();

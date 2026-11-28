@@ -3,8 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="theme-color" content="#e7e8e4" />
-    <title>Pocket Pattern</title>
+    <meta name="theme-color" content="#11182c" />
+    <title>Pocket Pattern Studio</title>
     <style>
       /* STYLES */
     </style>
@@ -13,19 +13,25 @@
     <main id="machine">
       <header class="masthead">
         <div class="page-width header-row">
-          <h1><i class="brand" aria-hidden="true"></i>Pocket Pattern</h1>
-          <dl class="session-spec">
-            <div>
-              <dt>Loop</dt>
-              <dd>2 bars</dd>
-            </div>
-            <div>
-              <dt>Meter</dt>
-              <dd>4/4</dd>
-            </div>
-          </dl>
+          <h1>Voice recorder</h1>
+          <nav aria-label="Patterns" class="library-tools">
+            <select id="patterns" aria-label="Switch pattern"></select>
+            <button id="new-pattern" class="text-action" aria-label="New pattern">New</button>
+            <button id="open-history" class="text-action">History</button>
+            <button id="delete-pattern" class="text-action" aria-label="Delete pattern">
+              Delete
+            </button>
+          </nav>
         </div>
       </header>
+      <dialog id="history-dialog" aria-labelledby="history-title">
+        <div class="line">
+          <h2 id="history-title">Pattern history</h2>
+          <form method="dialog"><button class="text-action">Close</button></form>
+        </div>
+        <p id="empty-history">Edits and deleted patterns will appear here.</p>
+        <ul id="versions"></ul>
+      </dialog>
       <div class="page-width instrument">
         <section class="take" aria-labelledby="title">
           <div class="display">
@@ -62,9 +68,7 @@
               <track-tab value="Lead"><button class="track">Lead</button></track-tab>
               <track-tab value="Bass"><button class="track">Bass</button></track-tab>
             </track-list>
-            <div class="bars desktop-bars">
-              <button id="bar1">Bar 1</button><button id="bar2">Bar 2</button>
-            </div>
+            <div class="bars desktop-bars" id="bar-list" aria-label="Bars"></div>
             <div class="compact-bars">
               <button class="key" id="earlier" aria-label="Previous two beats">
                 <span class="chevron back" aria-hidden="true"></span></button
@@ -78,10 +82,18 @@
           <track-panel value="Lead"><div class="grid melodic" id="Lead"></div></track-panel>
           <track-panel value="Bass"><div class="grid melodic" id="Bass"></div></track-panel>
         </track-bank>
+        <div class="bar-tools">
+          <span id="bar-target"></span
+          ><button class="text-action" id="record-bar">Re-record bar</button
+          ><button class="text-action" id="clear-bar">Clear bar</button
+          ><button class="text-action" id="add-bar" title="Duplicate the last bar on every track">
+            + Add bar
+          </button>
+        </div>
         <div class="transport">
           <div class="cluster">
             <button class="key play" id="play" data-symbol="play">Play loop</button>
-            <button class="key" id="undo">Undo</button>
+            <button class="key" id="undo">Undo</button><button class="key" id="send-voice">Add to riff library</button>
           </div>
           <div class="cluster">
             <span class="spec" id="snap">1/16 grid</span><span id="range"></span>
@@ -94,13 +106,13 @@
           </summary>
           <div class="settings-content">
             <div class="session-fields">
+              <p id="format" class="caption"></p>
               <div class="settings-row">
                 <label
                   >Tempo
                   <input id="manual" type="number" min="30" max="300" step="1" value="120" />
                   BPM</label
-                ><button class="key" id="set-tempo">Set tempo</button
-                ><button class="key" id="clear">New pattern</button>
+                ><button class="key" id="set-tempo">Set tempo</button>
               </div>
             </div>
             <section class="voice-fields">

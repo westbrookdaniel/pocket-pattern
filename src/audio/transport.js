@@ -1,5 +1,5 @@
 import { makeSynth } from './synth.js';
-import { STEPS } from '../sequencer/pattern.js';
+import { stepsIn } from '../sequencer/pattern.js';
 
 export class Transport {
   async ready() {
@@ -42,6 +42,8 @@ export class Transport {
     {
       start = this.ctx.currentTime + 0.06,
       exclude = null,
+      first = 0,
+      count = stepsIn(getPattern()),
       once = false,
       countIn = false,
       onEnd = () => {},
@@ -52,6 +54,8 @@ export class Transport {
     this.active = true;
     const tick = 15 / getPattern().bpm;
     this.start = start;
+    this.first = first;
+    this.count = count;
     this.tick = tick;
     if (countIn)
       for (let i = 2; i > 0; i--)
@@ -60,17 +64,26 @@ export class Transport {
     const schedule = () => {
       const now = this.ctx.currentTime;
       if (now > start + next * tick + 0.12) next = Math.ceil((now - start) / tick);
-      while (start + next * tick < now + 0.12 && (!once || next < STEPS)) {
-        const s = next % STEPS,
+      while (start + next * tick < now + 0.12 && (!once || next < count)) {
+        const s = first + (next % count),
           time = Math.max(now, start + next * tick);
         for (const [track, notes] of Object.entries(getPattern().tracks)) {
           if (track === exclude) continue;
-          for (const n of notes)
-            if (n.step === s) this.synth.note(track, n.pitch, n.velocity, time, tick * n.length);
+          for (const n of notes) {
+            // A bar may start in the middle of a held backing note.
+            if (n.step === s || (s === first && n.step < s && n.step + n.length > s))
+              this.synth.note(
+                track,
+                n.pitch,
+                n.velocity,
+                time,
+                tick * Math.min(first + count - s, n.step + n.length - s),
+              );
+          }
         }
         next++;
       }
-      if (once && now >= start + STEPS * tick) {
+      if (once && now >= start + count * tick) {
         this.stop();
         onEnd();
       }
@@ -82,7 +95,7 @@ export class Transport {
   position() {
     if (!this.active || !this.tick) return -1;
     const step = Math.floor((this.ctx.currentTime - this.start) / this.tick);
-    return step < 0 ? -1 : step % STEPS;
+    return step < 0 ? -1 : this.first + (step % this.count);
   }
   audition(raw, bpm, offset, click, onEnd) {
     this.stop();

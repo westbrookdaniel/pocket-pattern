@@ -1,4 +1,4 @@
-import { putNote, STEPS } from '../sequencer/pattern.js';
+import { putNote } from '../sequencer/pattern.js';
 import { drumPitches } from '../analysis/drums.js';
 const colors = ['#ff996d', '#e8b775', '#9fbbb9'];
 const names = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
@@ -123,7 +123,7 @@ export class Grid {
     const length = extend ? Math.max(1, end - pos + 1) : (old?.length ?? 1);
     const note = {
       step: pos,
-      length: Math.min(STEPS - pos, length),
+      length: Math.min(this.total - pos, length),
       pitch: extend ? pitch : nextPitch,
       velocity: old?.velocity ?? 0.8,
     };
@@ -134,7 +134,8 @@ export class Grid {
     const { remaining, note } = this.proposal(from, to, resize);
     this.edit(note ? putNote(remaining, this.track, note) : remaining, note);
   }
-  show(notes, start, columns, locked) {
+  show(notes, start, columns, locked, total) {
+    this.total = total;
     this.cancelDrag();
     this.columns = columns;
     this.locked = locked;

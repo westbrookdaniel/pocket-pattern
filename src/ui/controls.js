@@ -1,3 +1,4 @@
+import { barsIn } from '../sequencer/pattern.js';
 export const $ = (id) => document.getElementById(id);
 export function key(label, action, style = '') {
   const b = document.createElement('button');
@@ -28,8 +29,11 @@ export function takeControls(state, actions) {
     ordered.push(button);
     return button;
   };
+  const range = pending?.range ?? state.captureRange;
+  const single = range?.count === 16 && ['recording', 'review'].includes(mode);
+  const scope = single ? 'bar ' + (1 + range.first / 16) : barsIn(pattern) + '-bar loop';
   $('source-label').textContent =
-    training !== null ? 'Voice setup' : track + (first ? ' / first take' : ' / two-bar loop');
+    training !== null ? 'Voice setup' : track + (first ? ' / first take' : ' / ' + scope);
   $('rate').textContent = pending?.bpm ?? pattern.bpm ?? '—';
   const bpmInput = $('take-bpm');
   const editingTempo = first && mode === 'review';
@@ -56,8 +60,10 @@ export function takeControls(state, actions) {
     hint.textContent = label
       ? 'Make at least three spaced hits, varying how loud you play.'
       : first
-        ? 'Perform two bars, then finish the take.'
-        : 'Start after the two count-in clicks. The take ends after two bars.';
+        ? 'Perform ' + (single ? 'one bar' : barsIn(pattern) + ' bars') + ', then finish the take.'
+        : 'Start after the two count-in clicks. Record ' +
+          (single ? 'one bar' : barsIn(pattern) + ' bars') +
+          '.';
     add('Finish take', actions.finish, 'recording').dataset.symbol = 'stop';
     add('Cancel', actions.cancel);
   } else if (mode === 'review') {
@@ -66,7 +72,11 @@ export function takeControls(state, actions) {
       ? pending.guessed
         ? 'Does the click land on your beat?'
         : 'Too few hits to infer a pulse. Set the BPM and listen.'
-      : 'Hear the take against the pulse, then keep it to replace this track.';
+      : 'Keep this take to replace ' +
+        track.toLowerCase() +
+        ' in ' +
+        (single ? scope : 'the recorded bars') +
+        '.';
     add(
       playing === 'raw' ? 'Stop take' : 'Hear pulse',
       actions.hear,
@@ -74,8 +84,17 @@ export function takeControls(state, actions) {
       'audition',
     ).dataset.symbol = playing === 'raw' ? 'stop' : 'play';
     if (first) {
-      add('½ tempo', () => actions.bpm(pending.bpm / 2)).disabled = pending.bpm < 60;
-      add('2× tempo', () => actions.bpm(pending.bpm * 2)).disabled = pending.bpm > 150;
+      for (const [label, factor] of [
+        ['½ tempo', 0.5],
+        ['2× tempo', 2],
+      ]) {
+        const value = pending.bpm * factor;
+        const available = value >= 30 && value <= 300;
+        const control = add(label, () => {
+          if (available) actions.bpm(value);
+        });
+        control.setAttribute('aria-disabled', String(!available));
+      }
     }
     add('Beat 1 ←', () => actions.nudge(-1));
     add('Beat 1 →', () => actions.nudge(1));
@@ -90,8 +109,8 @@ export function takeControls(state, actions) {
     title.textContent = first ? 'Start at your own tempo' : 'Tempo locked';
     hint.textContent = first
       ? melodic
-        ? 'Sing two bars on “da.” Your first take sets the tempo.'
-        : 'Beatbox two bars freely. The first take sets the tempo.'
+        ? 'Sing your loop on “da.” Your first take sets the tempo.'
+        : 'Beatbox your loop freely. The first take sets the tempo.'
       : melodic
         ? 'Use headphones and sing one note at a time over the loop.'
         : 'Use headphones to beatbox a new drum take over the loop.';

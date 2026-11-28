@@ -1,0 +1,217 @@
+import { colors, shapes } from './project.js';
+import { node, button } from './arranger.js';
+const lanes = ['Scene 1', 'Scene 2', 'Scene 3', 'Scene 4', 'Camera', 'Color FX'];
+function activeCue(s, layer, bar) {
+  return s.visuals
+    .filter((c) => (c.layer ?? 0) === layer && c.bar <= bar)
+    .sort((a, b) => b.bar - a.bar)[0];
+}
+export function visuals(host, s, bar, seek, change, state) {
+  const layer = state.layer ?? 0,
+    header = node('div', 'panel-title'),
+    full = button('Full screen', () => preview.requestFullscreen?.().catch(() => {}));
+  header.append(node('h2', '', 'Video timeline'), full);
+  const sequence = node('div', 'chase-timeline'),
+    scroll = node('div', 'chase-scroll'),
+    preview = node('canvas', 'chase-preview');
+  preview.width = 720;
+  preview.height = 360;
+  sequence.style.setProperty('--bars', s.bars);
+  sequence.append(node('small', 'track-head', 'Chases'));
+  for (let b = 0; b < s.bars; b++)
+    sequence.append(button(String(b + 1).padStart(3, '0'), () => seek(b), 'ruler'));
+  for (const [i, label] of lanes.entries()) {
+    sequence.append(node('b', 'chase-label', label));
+    for (let b = 0; b < s.bars; b++) {
+      const point = s.visuals.find((c) => (c.layer ?? 0) === i && c.bar === b);
+      const cell = button(
+        point ? (i === 4 ? 'Orbit' : i === 5 ? 'Tint' : point.shape) : '·',
+        () => {
+          state.layer = i;
+          seek(b);
+        },
+        'cue',
+      );
+      cell.style.setProperty(
+        '--lane-hue',
+        ['#521b27', '#591d27', '#442039', '#47253c', '#54275c', '#3c2b67'][i],
+      );
+      cell.ariaLabel = label + ' bar ' + (b + 1);
+      cell.ariaPressed = String(i === layer && b === bar);
+      if (point) cell.style.setProperty('--clip', colors[point.color]);
+      sequence.append(cell);
+    }
+  }
+  scroll.append(sequence);
+  const cue = activeCue(s, layer, bar);
+  const form = node('div', 'chase-controls'),
+    kind = node('select'),
+    color = node('select'),
+    speed = node('input'),
+    caption = node('input');
+  for (const shape of shapes) kind.add(new Option(shape, shape));
+  kind.value = cue?.shape ?? shapes[0];
+  for (const [i, label] of ['Amber', 'Mint', 'Cyan', 'Violet', 'Coral', 'Lime'].entries())
+    color.add(new Option(label, i));
+  color.value = cue?.color ?? 0;
+  speed.type = 'number';
+  speed.min = 0.25;
+  speed.max = 4;
+  speed.step = 0.25;
+  speed.value = cue?.speed ?? 1;
+  caption.value = cue?.caption ?? s.name;
+  caption.maxLength = 60;
+  form.append(node('h3', '', lanes[layer] + ' · Bar ' + (bar + 1)));
+  for (const [label, input] of [
+    ['Shape', kind],
+    ['Color', color],
+    ['Rate', speed],
+    ['Text', caption],
+  ]) {
+    const l = node('label', '', label);
+    l.append(input);
+    form.append(l);
+    if (layer >= 4 && (input === kind || input === caption)) l.hidden = true;
+  }
+  form.append(
+    button('Set cue', () =>
+      change('set video cue', (p) => {
+        p.visuals = p.visuals.filter((c) => (c.layer ?? 0) !== layer || c.bar !== bar);
+        p.visuals.push({
+          layer,
+          bar,
+          shape: kind.value,
+          color: Number(color.value),
+          speed: speed.valueAsNumber,
+          caption: caption.value,
+        });
+        p.visuals.sort((a, b) => a.bar - b.bar);
+      }),
+    ),
+  );
+  const clear = button('Clear cue', () =>
+    change('clear video cue', (p) => {
+      p.visuals = p.visuals.filter((c) => (c.layer ?? 0) !== layer || c.bar !== bar);
+    }),
+  );
+  clear.disabled = !s.visuals.some((c) => (c.layer ?? 0) === layer && c.bar === bar);
+  form.append(clear);
+  form.append(
+    button('Generate video', () =>
+      change('generate video', (p) => {
+        const result = [];
+        for (let b = 0; b < p.bars; b += 2) {
+          const hits = p.lanes.map((l) => l.clips.find((c) => c.bar === b)).filter(Boolean);
+          result.push({
+            bar: b,
+            layer: 0,
+            shape: shapes[(b / 2 + hits.length) % 5],
+            color: (b + hits.length) % 6,
+            speed: 1 + (hits.length % 3) * 0.25,
+          });
+        }
+        p.visuals = result;
+      }),
+    ),
+  );
+  const lower = node('div', 'chase-lower');
+  lower.append(form, preview);
+  host.replaceChildren(header, scroll, lower);
+  return (position) => {
+    const ctx = preview.getContext('2d'),
+      w = preview.width,
+      h = preview.height;
+    ctx.fillStyle = '#090c19';
+    ctx.fillRect(0, 0, w, h);
+    const cam = activeCue(s, 4, position),
+      fx = activeCue(s, 5, position);
+    const angle = cam ? Math.sin((position - cam.bar) * cam.speed) * 0.35 : 0;
+    const scale = cam ? 1 + Math.sin(position * 0.4) * 0.15 : 1;
+    for (let i = 0; i < 4; i++) {
+      const c = activeCue(s, i, position);
+      if (!c) continue;
+      const t = (position - c.bar) * c.speed,
+        ink = colors[c.color];
+      ctx.save();
+      ctx.translate(w / 2, h / 2);
+      ctx.rotate(angle);
+      ctx.scale(scale, scale);
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1.5;
+      if (c.shape === 'Text') {
+        ctx.font = 'bold 38px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = ink;
+        ctx.fillText(c.caption || 'Music', 0, 12 + Math.sin(t * 2) * 16);
+      }
+      if (c.shape === 'Particles') {
+        ctx.fillStyle = ink;
+        for (let j = 1; j <= 110; j++) {
+          const z = (j * 0.037 + t * 0.16) % 1,
+            r = z * z * 240;
+          ctx.fillRect(
+            Math.cos(j * 2.399) * r * 1.6,
+            Math.sin(j * 2.399) * r,
+            1 + z * 3,
+            1 + z * 3,
+          );
+        }
+      }
+      for (let i = 0; i < 24; i++) {
+        const p = (i / 24 + t * 0.12) % 1,
+          z = p * p * 310 + 4;
+        ctx.globalAlpha = 0.15 + 0.75 * p;
+        ctx.beginPath();
+        if (c.shape === 'Tunnel') {
+          const a = t * 0.32 + p * 0.75;
+          for (let k = 0; k <= 8; k++) {
+            const q = a + (k * Math.PI) / 4;
+            const x = z * Math.cos(q) * 1.65,
+              y = z * Math.sin(q);
+            k ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+          }
+        }
+        if (c.shape === 'Wireframe') {
+          const a = (i * Math.PI) / 12 + t;
+          ctx.ellipse(
+            Math.sin(a) * 36,
+            0,
+            Math.max(1, Math.abs(Math.cos(a)) * 146),
+            118,
+            Math.sin(t * 0.4) * 0.36,
+            0,
+            Math.PI * 2,
+          );
+        }
+        if (c.shape === 'Orbit') {
+          ctx.ellipse(
+            0,
+            0,
+            160,
+            Math.max(2, 26 + 16 * Math.sin(t + i)),
+            i * 0.13 + t * 0.2,
+            0,
+            Math.PI * 2,
+          );
+        }
+        if (c.shape === 'Terrain') {
+          for (let k = 0; k <= 90; k++) {
+            const x = (k / 90 - 0.5) * w,
+              y =
+                (p - 0.28) * 180 -
+                Math.sin(k * 0.16 + t * 2 + p * 6) * Math.cos(k * 0.06 - p * 5) * 40 * p;
+            k ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+          }
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    if (fx) {
+      ctx.fillStyle = colors[fx.color];
+      ctx.globalAlpha = 0.1 + 0.07 * Math.sin(position * fx.speed * 6);
+      ctx.fillRect(0, 0, w, h);
+      ctx.globalAlpha = 1;
+    }
+  };
+}

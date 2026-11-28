@@ -25,6 +25,7 @@ export async function checkGridInteraction(page, button) {
   await page.getByRole('tab', { name: 'Lead' }).click();
   const cell = (s) => page.locator('#Lead [data-pitch="60"][data-step="' + s + '"]');
   const point = async (s, fraction = 0.5) => {
+    await cell(s).scrollIntoViewIfNeeded();
     const rect = await cell(s).boundingBox();
     return [rect.x + rect.width * fraction, rect.y + rect.height / 2];
   };
@@ -51,6 +52,7 @@ export async function checkGridInteraction(page, button) {
     const Drums = Array.from({ length: 32 }, (_, step) =>
       [36, 38, 42].map((pitch) => ({ step, length: 1, pitch, velocity: 1 })),
     ).flat();
+    localStorage.removeItem('pocket-pattern.library.v1');
     localStorage.setItem(
       'pocket-pattern.session.v1',
       JSON.stringify({ bpm: 300, tracks: { Drums, Lead: [], Bass: [] } }),

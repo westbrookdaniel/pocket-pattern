@@ -1,0 +1,63 @@
+import { uid, placeClip } from './project.js';
+const source = (s, id) => s.riffs.find((r) => r.id === id);
+export function cloneRegion(s, laneId, id) {
+  const clip = s.lanes.find((l) => l.id === laneId).clips.find((c) => c.id === id),
+    r = source(s, clip.riff);
+  const copy = { ...structuredClone(r), id: uid(), name: r.name.slice(0, 88) + ' copy' };
+  s.riffs.push(copy);
+  clip.riff = copy.id;
+  return copy.id;
+}
+export function splitRegion(s, laneId, id, at) {
+  const lane = s.lanes.find((l) => l.id === laneId),
+    clip = lane.clips.find((c) => c.id === id),
+    r = source(s, clip.riff);
+  if (at <= 0 || at >= r.bars) throw Error('Choose a split point inside a multi-bar riff.');
+  const left = { ...r, id: uid(), name: r.name.slice(0, 90) + ' A', bars: at, notes: [] };
+  const right = { ...r, id: uid(), name: r.name.slice(0, 90) + ' B', bars: r.bars - at, notes: [] };
+  const step = at * 16;
+  for (const n of r.notes) {
+    if (n.step < step) left.notes.push({ ...n, length: Math.min(n.length, step - n.step) });
+    if (n.step + n.length > step)
+      right.notes.push({
+        ...n,
+        step: Math.max(0, n.step - step),
+        length: n.step + n.length - Math.max(step, n.step),
+      });
+  }
+  s.riffs.push(left, right);
+  clip.riff = left.id;
+  const c = placeClip(s, laneId, right.id, clip.bar + at);
+  c.gain = clip.gain;
+  c.transpose = clip.transpose;
+}
+export function joinNext(s, laneId, id) {
+  const lane = s.lanes.find((l) => l.id === laneId),
+    i = lane.clips.findIndex((c) => c.id === id),
+    a = lane.clips[i],
+    b = lane.clips[i + 1],
+    r = source(s, a.riff);
+  if (!b || b.bar !== a.bar + r.bars)
+    throw Error('Join needs an adjacent region on the same channel.');
+  const next = source(s, b.riff);
+  if (r.bars + next.bars > 16) throw Error('A riff can span up to 16 bars.');
+  const notes = (riff, c, at) =>
+    riff.notes.map((n) => ({
+      ...n,
+      step: at + n.step,
+      velocity: n.velocity * c.gain,
+      pitch: n.instrument === 'Drums' ? n.pitch : Math.max(0, Math.min(127, n.pitch + c.transpose)),
+    }));
+  const joined = {
+    ...r,
+    id: uid(),
+    name: r.name.slice(0, 86) + ' joined',
+    bars: r.bars + next.bars,
+    notes: [...notes(r, a, 0), ...notes(next, b, r.bars * 16)],
+  };
+  s.riffs.push(joined);
+  a.riff = joined.id;
+  a.gain = 1;
+  a.transpose = 0;
+  lane.clips.splice(i + 1, 1);
+}

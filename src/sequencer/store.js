@@ -18,7 +18,6 @@ export function loadPattern() {
   const p = read('pocket-pattern.session.v1');
   return validPattern(p) ? p : blankPattern();
 }
-export const savePattern = (pattern) => write('pocket-pattern.session.v1', pattern);
 export function loadVoice() {
   const data = read('pocket-pattern.voice.v1');
   if (!Array.isArray(data) || data.length !== 3) return [[], [], []];

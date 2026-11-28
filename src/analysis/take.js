@@ -5,7 +5,7 @@ import { estimateTempo } from './tempo.js';
 import { waveform } from './waveform.js';
 import baseModel from './model.json' with { type: 'json' };
 
-export function analyzeTake(raw, track, voice) {
+export function analyzeTake(raw, track, voice, tempoSteps) {
   const samples = resample(raw.samples, raw.rate);
   let events, pulse;
   if (track === 'Drums') {
@@ -20,7 +20,7 @@ export function analyzeTake(raw, track, voice) {
   return {
     raw,
     events,
-    tempo: estimateTempo(pulse),
+    tempo: tempoSteps === null ? null : estimateTempo(pulse, tempoSteps),
     peaks: waveform(raw.samples),
     duration: raw.samples.length / raw.rate,
   };

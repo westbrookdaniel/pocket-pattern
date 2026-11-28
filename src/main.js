@@ -1,3 +1,4 @@
+import { startStudio } from './studio/index.js';
 import './ui/tracks.js';
 import { $, key, takeControls } from './ui/controls.js';
 import { Grid } from './ui/grid.js';
@@ -7,14 +8,29 @@ import { openCapture } from './audio/capture.js';
 import { analyzeTake } from './analysis/take.js';
 import { resample } from './analysis/signal.js';
 import { drumOnsets, drumFeatures } from './analysis/drums.js';
-import { TRACKS, blankPattern, quantize } from './sequencer/pattern.js';
-import { loadPattern, savePattern, loadVoice, saveVoice } from './sequencer/store.js';
+import { TRACKS, BAR_STEPS, MAX_BARS, barsIn, stepsIn, quantize } from './sequencer/pattern.js';
+import { loadPattern, loadVoice, saveVoice } from './sequencer/store.js';
+import { duplicateLastBar, replaceRange } from './sequencer/bars.js';
+import {
+  currentEntry,
+  newEntry,
+  deleteEntry,
+  recoverEntry,
+  loadLibrary,
+  saveLibrary,
+  remember,
+} from './sequencer/library.js';
+import { showLibrary } from './ui/library.js';
 import demoURL from './audio/example.wav';
 
 const transport = new Transport(),
   voice = loadVoice(),
-  history = [];
-let pattern = loadPattern(),
+  workspaces = new Map(),
+  library = loadLibrary(loadPattern());
+let entry = currentEntry(library),
+  pattern = entry.pattern,
+  drafts = {},
+  captureRange = null,
   track = 'Drums',
   mode = 'idle',
   pending = null,
@@ -50,12 +66,43 @@ function message(text = '', error = false) {
   $('message').setAttribute('role', error ? 'alert' : 'status');
   $('message').textContent = text;
 }
-function commit(next) {
-  history.push(pattern);
-  if (history.length > 45) history.shift();
+function persist() {
+  if (!saveLibrary(library))
+    message('Browser storage is unavailable. Edits will last for this visit.');
+}
+function commit(next, label = 'editing ' + track.toLowerCase()) {
+  remember(entry, next, label);
   pattern = next;
-  if (!savePattern(pattern))
-    message('Browser storage is unavailable. This pattern will last for this visit.');
+  persist();
+}
+function barStart() {
+  return firstStep - (firstStep % BAR_STEPS);
+}
+function fullRange() {
+  return { first: 0, count: stepsIn(pattern) };
+}
+function resumeDraft() {
+  pending = drafts[track] ?? null;
+  if (pending) {
+    if (pattern.bpm) pending.bpm = pattern.bpm;
+    firstStep = pending.range.first;
+  }
+  mode = pending ? 'review' : 'idle';
+}
+function changePattern(change) {
+  generation++;
+  stop();
+  drafts[track] = pending;
+  workspaces.set(entry.id, { drafts, latest, firstStep });
+  change();
+  entry = currentEntry(library);
+  pattern = entry.pattern;
+  ({ drafts = {}, latest = {}, firstStep = 0 } = workspaces.get(entry.id) ?? {});
+  resumeDraft();
+  for (const t of TRACKS) grids[t].fit(pattern.tracks[t]);
+  message();
+  persist();
+  render();
 }
 function stop() {
   transport.stop();
@@ -72,6 +119,7 @@ function cancel() {
   mode = 'idle';
   training = null;
   pending = null;
+  delete drafts[track];
   guideStart = null;
   render();
 }
@@ -85,36 +133,82 @@ function fail(error) {
     true,
   );
 }
+function takeNotes() {
+  const { first, count } = pending.range;
+  return quantize(pending.events, track, pending.bpm, pending.offset, count).map((n) => ({
+    ...n,
+    step: first + n.step,
+  }));
+}
 function previewPattern() {
   if (!pending) return pattern;
-  const notes = quantize(pending.events, track, pending.bpm, pending.offset);
-  return { ...pattern, bpm: pending.bpm, tracks: { ...pattern.tracks, [track]: notes } };
+  const { first, count } = pending.range;
+  return {
+    ...pattern,
+    bpm: pending.bpm,
+    tracks: {
+      ...pattern.tracks,
+      [track]: replaceRange(pattern.tracks[track], first, count, takeNotes()),
+    },
+  };
 }
 function updateGrid() {
-  const notes = previewPattern().tracks[track];
-  const columns = compact.matches ? 8 : 16;
+  const total = stepsIn(pattern),
+    columns = compact.matches ? 8 : BAR_STEPS;
+  firstStep = Math.min(total - 1, Math.max(0, firstStep));
   firstStep -= firstStep % columns;
-  const bar = Math.floor(firstStep / 16);
-  grids[track].show(notes, firstStep, columns, mode !== 'idle');
-  $('section').textContent = 'Bar ' + (bar + 1) + ' · ' + (firstStep % 16 === 0 ? '1–2' : '3–4');
+  const start = barStart(),
+    bar = start / BAR_STEPS,
+    busy = mode !== 'idle';
+  const notes = previewPattern().tracks[track];
+  grids[track].show(notes, firstStep, columns, busy, total);
+  $('section').textContent = 'Bar ' + (bar + 1) + ' · ' + (firstStep === start ? '1–2' : '3–4');
   $('earlier').disabled = firstStep === 0;
-  $('later').disabled = firstStep === 24;
-  $('bar1').setAttribute('aria-pressed', bar === 0);
-  $('bar2').setAttribute('aria-pressed', bar === 1);
+  $('later').disabled = firstStep >= total - columns;
+  const list = $('bar-list');
+  if (list.children.length !== barsIn(pattern)) {
+    list.replaceChildren(
+      ...Array.from({ length: barsIn(pattern) }, (_, i) => {
+        const button = document.createElement('button');
+        button.textContent = 'Bar ' + (i + 1);
+        button.onclick = () => {
+          firstStep = i * BAR_STEPS;
+          updateGrid();
+        };
+        return button;
+      }),
+    );
+  }
+  [...list.children].forEach((b, i) => b.setAttribute('aria-pressed', i === bar));
+  const active = list.children[bar];
+  if (
+    active.offsetLeft < list.scrollLeft ||
+    active.offsetLeft + active.offsetWidth > list.scrollLeft + list.clientWidth
+  )
+    list.scrollLeft = active.offsetLeft;
+  $('bar-target').textContent = track + ' · Bar ' + (bar + 1);
+  $('record-bar').disabled = busy;
+  $('clear-bar').disabled =
+    busy || !notes.some((n) => n.step < start + BAR_STEPS && n.step + n.length > start);
+  $('add-bar').disabled = busy || barsIn(pattern) >= MAX_BARS;
+  $('format').textContent = barsIn(pattern) + ' bars · 4/4';
   marked = -1;
 }
 function render() {
   takeControls(
-    { mode, pending, pattern, track, training, playing, latest: latest[track] },
+    { mode, pending, pattern, track, training, playing, captureRange, latest: latest[track] },
     actions,
   );
   // The take belongs to its original track until accepted or discarded.
   for (const tab of document.querySelectorAll('track-tab')) {
-    tab.toggleAttribute('disabled', mode !== 'idle' && tab.getAttribute('value') !== track);
+    const t = tab.getAttribute('value');
+    tab.toggleAttribute('disabled', !['idle', 'review'].includes(mode) && t !== track);
+    tab.toggleAttribute('data-draft', t !== track && !!drafts[t]);
   }
   const busy = mode !== 'idle';
   updateGrid();
-  $('undo').disabled = !history.length || busy;
+  showLibrary(library, entry, busy && mode !== 'review', restoreVersion, recover);
+  $('undo').disabled = !entry.history.length || busy;
   $('play').disabled = (!pattern.bpm && !pending) || (busy && mode !== 'review');
   $('play').dataset.symbol = playing === 'loop' ? 'stop' : 'play';
   $('play').textContent = playing === 'loop' ? 'Stop' : 'Play loop';
@@ -157,6 +251,7 @@ function render() {
   drawWave($('scope'), view);
   $('listen-head').hidden = playing !== 'raw';
   $('machine').toggleAttribute('data-recording', mode === 'recording');
+  $('send-voice').disabled = busy || !TRACKS.some((t) => pattern.tracks[t].length);
   requestDisplay();
 }
 
@@ -171,7 +266,8 @@ async function playback() {
   await transport.ready();
   if (id !== generation) return;
   playing = 'loop';
-  transport.play(previewPattern);
+  const review = pending ? previewPattern() : null;
+  transport.play(() => review ?? pattern);
   render();
 }
 async function hear() {
@@ -195,22 +291,26 @@ async function hear() {
 }
 function accept() {
   const next = previewPattern();
-  if (!next.tracks[track].length) {
+  if (!takeNotes().length) {
     message('The take falls outside the grid. Move beat one or try another take.');
     return;
   }
   stop();
+  firstStep = pending.range.first;
+  const target = pending.range.onKeep;
+  const captured = target ? takeNotes() : null;
   latest[track] = pending;
+  delete drafts[track];
   pending = null;
   mode = 'idle';
-  firstStep = 0;
-  commit(next);
+  commit(next, 'keeping ' + track.toLowerCase() + ' take');
   grids[track].fit(next.tracks[track]);
   message();
   render();
+  target?.(captured);
 }
-function makePending(raw, offset) {
-  const analysis = analyzeTake(raw, track, voice);
+function makePending(raw, offset, range) {
+  const analysis = analyzeTake(raw, track, voice, pattern.bpm ? null : range.count);
   if (!analysis.events.length)
     throw Error(
       track === 'Drums'
@@ -220,19 +320,22 @@ function makePending(raw, offset) {
   const bpm = pattern.bpm ?? analysis.tempo?.bpm ?? 120;
   pending = {
     ...analysis,
+    range,
     bpm,
     offset: offset ?? analysis.tempo?.offset ?? analysis.events[0].time,
     guessed: !!analysis.tempo,
   };
   mode = 'review';
-  firstStep = 0;
+  firstStep = range.first;
   grids[track].fit(previewPattern().tracks[track]);
   render();
 }
-async function record(label = null) {
+async function record(label = null, singleBar = false, punch = null) {
   if (mode !== 'idle') return;
   message();
   stop();
+  captureRange = singleBar ? { first: barStart(), count: BAR_STEPS } : fullRange();
+  if (punch) captureRange.onKeep = punch.onKeep;
   training = label;
   mode = 'opening';
   guideStart = null;
@@ -253,17 +356,18 @@ async function record(label = null) {
     waveRevision = -1;
     mode = 'recording';
     render();
-    let seconds = label !== null ? 18 : 22;
+    let seconds = label !== null ? 18 : Math.max(22, captureRange.count * 0.5 + 2);
     if (pattern.bpm && label === null) {
       const beat = 60 / pattern.bpm;
       guideStart = ctx.currentTime + 2 * beat + 0.12;
-      transport.play(() => pattern, {
+      transport.play(() => punch?.backing ?? pattern, {
+        ...captureRange,
         start: guideStart,
         exclude: track,
         once: true,
         countIn: true,
       });
-      seconds = guideStart - ctx.currentTime + 8 * beat + 0.12;
+      seconds = guideStart - ctx.currentTime + (captureRange.count / 4) * beat + 0.12;
     }
     timeout = setTimeout(() => finish(), seconds * 1000);
   } catch (e) {
@@ -296,7 +400,7 @@ async function finish() {
       message(count + ' examples learned.' + (saved ? '' : ' This visit only.'));
     } else {
       const offset = guideStart === null ? null : guideStart - raw.startTime;
-      makePending(raw, offset);
+      makePending(raw, offset, captureRange);
     }
   } catch (e) {
     if (id === generation) fail(e);
@@ -306,6 +410,12 @@ async function demo() {
   if (mode !== 'idle') return;
   document.querySelector('track-tab[value="Drums"] button').click();
   track = 'Drums';
+  if (drafts.Drums) {
+    resumeDraft();
+    render();
+    return;
+  }
+  stop();
   mode = 'analyzing';
   message();
   render();
@@ -315,7 +425,10 @@ async function demo() {
       res = await fetch(demoURL);
     const buf = await ctx.decodeAudioData(await res.arrayBuffer());
     if (id !== generation) return;
-    makePending({ rate: buf.sampleRate, samples: buf.getChannelData(0), startTime: 0 }, null);
+    makePending({ rate: buf.sampleRate, samples: buf.getChannelData(0), startTime: 0 }, null, {
+      first: 0,
+      count: 2 * BAR_STEPS,
+    });
   } catch (e) {
     if (id === generation) fail(e);
   }
@@ -350,39 +463,75 @@ const actions = {
   hear: () => hear().catch(fail),
 };
 $('play').onclick = () => playback().catch(fail);
-$('undo').onclick = () => {
-  if (!history.length) return;
+function loadVersion(next) {
+  generation++;
   stop();
-  pattern = history.pop();
   latest = {};
-  savePattern(pattern);
-  grids[track].fit(pattern.tracks[track]);
+  for (const [t, d] of Object.entries(drafts)) {
+    if (d && d.range.first + d.range.count > stepsIn(next)) delete drafts[t];
+  }
+  delete drafts[track];
+  pending = null;
+  mode = 'idle';
+  entry.pattern = pattern = next;
+  for (const t of TRACKS) grids[t].fit(pattern.tracks[t]);
   message();
+  persist();
+  render();
+}
+function restoreVersion(i) {
+  const next = entry.history[i].pattern;
+  remember(entry, next, 'restoring a version');
+  $('history-dialog').close();
+  loadVersion(next);
+}
+function recover(id) {
+  $('history-dialog').close();
+  changePattern(() => recoverEntry(library, id));
+}
+$('undo').onclick = () => {
+  if (entry.history.length) loadVersion(entry.history.pop().pattern);
+};
+$('patterns').onchange = () =>
+  changePattern(() => {
+    library.current = Number($('patterns').value);
+  });
+$('new-pattern').onclick = () => changePattern(() => newEntry(library));
+$('delete-pattern').onclick = () => {
+  changePattern(() => deleteEntry(library));
+  message('Pattern deleted. Recover it from History.');
+};
+$('open-history').onclick = () => {
+  $('history-dialog').showModal();
   render();
 };
 compact.addEventListener('change', updateGrid);
 $('earlier').onclick = () => {
-  firstStep = Math.max(0, firstStep - 8);
+  firstStep -= 8;
   updateGrid();
 };
 $('later').onclick = () => {
-  firstStep = Math.min(24, firstStep + 8);
+  firstStep += 8;
   updateGrid();
 };
-$('bar1').onclick = () => {
-  firstStep = 0;
-  updateGrid();
-};
-$('bar2').onclick = () => {
-  firstStep = 16;
-  updateGrid();
-};
-$('clear').onclick = () => {
+$('record-bar').onclick = () => record(null, true);
+$('clear-bar').onclick = () => {
+  const start = barStart();
   stop();
-  commit(blankPattern());
-  latest = {};
-  firstStep = 0;
-  message('New pattern. Undo restores the previous one.');
+  commit(
+    {
+      ...pattern,
+      tracks: { ...pattern.tracks, [track]: replaceRange(pattern.tracks[track], start, BAR_STEPS) },
+    },
+    'clearing ' + track.toLowerCase() + ' bar ' + (start / BAR_STEPS + 1),
+  );
+  delete latest[track];
+  render();
+};
+$('add-bar').onclick = () => {
+  stop();
+  firstStep = stepsIn(pattern);
+  commit(duplicateLastBar(pattern), 'adding a bar');
   render();
 };
 $('set-tempo').onclick = () => {
@@ -392,7 +541,7 @@ $('set-tempo').onclick = () => {
     return;
   }
   stop();
-  commit({ ...pattern, bpm });
+  commit({ ...pattern, bpm }, 'changing tempo');
   message();
   render();
 };
@@ -403,9 +552,12 @@ const observer = new MutationObserver(() => {
     .querySelector('track-tab button[aria-selected="true"]')
     ?.closest('track-tab')
     ?.getAttribute('value');
-  if (selected && selected !== track && mode === 'idle') {
-    if (playing === 'raw') stop();
+  if (selected && selected !== track && ['idle', 'review'].includes(mode)) {
+    generation++;
+    if (playing === 'raw' || mode === 'review' || drafts[selected]) stop();
+    drafts[track] = pending;
     track = selected;
+    resumeDraft();
     message();
     render();
   }
@@ -471,3 +623,25 @@ window.addEventListener('pagehide', () => {
 });
 window.addEventListener('pageshow', requestDisplay);
 render();
+
+startStudio({
+  punch({ name, bpm, bars, instrument, bar, backing, onKeep }) {
+    changePattern(() => {
+      newEntry(library);
+      const e = currentEntry(library);
+      e.name = name;
+      e.pattern = { ...e.pattern, bpm, bars };
+    });
+    document.querySelector('track-tab[value="' + instrument + '"] button').click();
+    track = instrument;
+    firstStep = bar * BAR_STEPS;
+    record(null, true, { backing, onKeep });
+  },
+  busy: () => !['idle', 'review'].includes(mode),
+  stop: () => {
+    stop();
+    render();
+  },
+  current: () => ({ pattern, name: entry.name }),
+  message,
+});

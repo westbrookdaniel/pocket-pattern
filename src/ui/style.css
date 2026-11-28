@@ -68,31 +68,6 @@ h1 {
   line-height: 1;
   letter-spacing: -0.055em;
 }
-.session-spec,
-.session-spec div {
-  display: flex;
-  align-items: baseline;
-}
-.session-spec {
-  margin: 0;
-  gap: 14px;
-}
-.session-spec div {
-  gap: 6px;
-}
-.session-spec div + div {
-  padding-left: 14px;
-  border-left: 1px solid var(--line);
-}
-.session-spec dt {
-  font-size: 11px;
-  color: var(--dim);
-}
-.session-spec dd {
-  margin: 0;
-  font: 12px/1 var(--mono);
-  font-variant-numeric: tabular-nums;
-}
 .brand {
   width: 17px;
   height: 19px;
@@ -201,9 +176,7 @@ h2 {
   gap: 6px;
 }
 .key,
-.track,
-.bars button,
-summary {
+.bars button {
   appearance: none;
   display: inline-flex;
   align-items: center;
@@ -254,7 +227,6 @@ summary {
   --key-lip: #db997b;
 }
 .key.play,
-.track[aria-selected='true'],
 .bars [aria-pressed='true'] {
   --key-fill: #344347;
   --key-edge: #28373a;
@@ -264,6 +236,7 @@ summary {
     inset 0 1px 0 #ffffff25,
     inset 0 -2px 0 var(--key-lip);
 }
+.key[aria-disabled='true'],
 .key:disabled,
 .track:disabled,
 .bars button:disabled {
@@ -279,12 +252,37 @@ summary {
 }
 track-list {
   display: flex !important;
-  gap: 4px;
+  border-bottom: 1px solid var(--line);
 }
 .track {
   min-width: 66px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: 0 12px;
+  height: 38px;
+  background: transparent;
+  color: var(--dim);
+  font-size: 14px;
+  font-weight: 600;
+}
+.track[aria-selected='true'] {
+  color: var(--ink);
+  border-bottom-color: currentColor;
+}
+track-tab[data-draft] .track::after {
+  content: '';
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  background: currentColor;
+  border-radius: 50%;
+  margin-left: 3px;
+  vertical-align: middle;
 }
 .bars {
+  position: relative;
+  overflow-x: auto;
+  min-width: 0;
   gap: 4px;
 }
 .bars button {
@@ -303,16 +301,14 @@ track-list {
   transform: rotate(135deg);
 }
 @media (hover: hover) and (pointer: fine) {
-  :is(.key, .track, .bars button):enabled:hover,
-  summary:hover {
+  :is(.key, .bars button):enabled:hover {
     border-color: color-mix(in srgb, var(--key-edge), var(--ink) 35%);
   }
   .pad[aria-disabled='false']:hover {
     border-color: #64716b;
   }
 }
-:is(.key, .track, .bars button):enabled:active,
-summary:active {
+:is(.key, .bars button):enabled:active {
   transform: translateY(1px);
   box-shadow:
     inset 0 1px 1px #26343122,
@@ -387,9 +383,7 @@ summary:active {
   background: var(--hit);
 }
 .transport {
-  margin-top: 17px;
   padding-top: 12px;
-  border-top: 1px solid var(--line);
 }
 #range {
   display: flex;
@@ -409,13 +403,17 @@ summary:active {
 }
 details {
   margin-top: 22px;
+  border-block: 1px solid var(--line);
 }
 summary {
   display: flex;
   width: 100%;
   min-height: 44px;
   justify-content: space-between;
-  padding-inline: 15px;
+  align-items: center;
+  padding-inline: 2px;
+  font-size: 14px;
+  font-weight: 600;
   cursor: pointer;
   list-style: none;
   text-align: left;
@@ -434,7 +432,7 @@ details[open] .disclosure {
   display: grid;
   grid-template-columns: minmax(215px, 0.82fr) 1.4fr;
   gap: 24px;
-  padding: 19px 2px 0;
+  padding: 8px 2px 18px;
 }
 .voice-fields {
   border-left: 1px solid var(--line);
@@ -449,7 +447,7 @@ details[open] .disclosure {
   display: flex;
   gap: 7px;
   align-items: center;
-  flex-basis: 100%;
+  flex-basis: auto;
   font-weight: 600;
 }
 input {
@@ -518,9 +516,7 @@ h3 {
 }
 @media (prefers-reduced-motion: no-preference) and (pointer: fine) {
   .key,
-  .track,
-  .bars button,
-  summary {
+  .bars button {
     transition: transform 80ms cubic-bezier(0.2, 0.75, 0.2, 1);
   }
 }
@@ -534,18 +530,6 @@ h3 {
   h1 {
     font-size: 20px;
     gap: 6px;
-  }
-  .session-spec,
-  .session-spec div {
-    gap: 4px;
-  }
-  .session-spec div + div {
-    padding-left: 7px;
-    margin-left: 3px;
-  }
-  .session-spec dt,
-  .session-spec dd {
-    font-size: 11px;
   }
   .instrument {
     padding-top: 16px;
@@ -662,4 +646,129 @@ h3 {
 .pad:focus-visible {
   outline: 2px solid #2c6394;
   outline-offset: -2px;
+}
+
+.library-tools,
+.bar-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.library-tools select {
+  max-width: 12ch;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  padding: 6px 0;
+  cursor: pointer;
+  margin-right: 6px;
+}
+.text-action {
+  border: 0;
+  background: transparent;
+  padding: 7px 8px;
+  border-radius: 3px;
+  font-size: 12px;
+  font-weight: 560;
+  color: var(--ink);
+  white-space: nowrap;
+}
+@media (hover: hover) {
+  .text-action:enabled:hover,
+  .track:enabled:hover,
+  summary:hover {
+    background: #778b7914;
+  }
+}
+.bar-tools {
+  margin-top: 10px;
+  gap: 2px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 8px;
+  flex-wrap: wrap;
+}
+#bar-target {
+  font: 11px/1.5 var(--mono);
+  color: var(--dim);
+  margin-right: 8px;
+}
+#add-bar {
+  margin-left: auto;
+}
+#format {
+  margin: 0 0 12px;
+}
+#history-dialog {
+  color: var(--ink);
+  background: var(--face);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  width: min(420px, 90vw);
+  max-height: 75vh;
+  padding: 18px;
+}
+#history-dialog::backdrop {
+  background: #17262455;
+}
+#history-title {
+  font-size: 18px;
+  margin: 0;
+}
+#versions {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0 0;
+}
+#versions li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding: 4px 0;
+  font-size: 13px;
+}
+#empty-history {
+  font-size: 13px;
+  color: var(--dim);
+}
+@media (max-width: 540px) {
+  .header-row {
+    flex-wrap: wrap;
+    padding-block: 7px;
+    row-gap: 2px;
+  }
+  h1 {
+    font-size: 17px;
+  }
+  .library-tools {
+    gap: 0;
+  }
+  .text-action {
+    padding-inline: 6px;
+  }
+}
+@media (max-width: 400px) {
+  .header-row {
+    align-items: flex-start;
+    flex-direction: column;
+    padding-top: 12px;
+  }
+  .library-tools {
+    width: 100%;
+    justify-content: flex-end;
+  }
+  .library-tools select {
+    margin-right: auto;
+  }
+  #bar-target {
+    margin-right: 2px;
+  }
+  .bar-tools .text-action {
+    font-size: 11px;
+    padding-inline: 5px;
+  }
 }
