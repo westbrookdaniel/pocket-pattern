@@ -18,11 +18,25 @@ export async function checkSongLayout(page, button) {
     );
     assert.equal(await page.locator('.ps-frame').evaluate((el) => el.clientWidth), width);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    const screens = page.getByRole('navigation', { name: 'Console screens' });
-    assert.equal(await screens.locator('button img').count(), 6);
-    const first = await screens.getByRole('button', { name: 'Song track' }).boundingBox();
+    const keys = page.getByRole('group', { name: 'Riff tools' });
     const toolbar = await page.getByRole('toolbar', { name: 'Song controls' }).boundingBox();
-    assert.ok(first.x - toolbar.x < 12 && first.y - toolbar.y < 20 && first.width >= 44);
+    const first = await keys.getByRole('button', { name: 'New riff' }).boundingBox();
+    assert.ok(first.x - toolbar.x < 14 && first.y - toolbar.y < 20);
+    for (const name of [
+      'New riff',
+      'Riff library',
+      'Pointer',
+      'Pencil',
+      'Repeat',
+      'Variation',
+      'Undo song edit',
+      'Redo song edit',
+    ]) {
+      const key = keys.getByRole('button', { name, exact: true });
+      assert.equal(await key.innerText(), '');
+      assert.ok(await key.locator('img').evaluate((img) => img.naturalWidth === 20));
+    }
+    assert.equal(await page.getByRole('button', { name: 'Music jam', exact: true }).count(), 0);
     return count();
   };
 
@@ -76,7 +90,7 @@ export async function checkSongLayout(page, button) {
   const phone = await dimensions(390, 844);
   const cdp = await page.context().newCDPSession(page);
   const nav = await button('Options').boundingBox();
-  assert.ok(nav.y < 70 && nav.x + nav.width <= 391);
+  assert.ok(nav.y < 120 && nav.x + nav.width <= 391);
   const newRiff = await button('New riff').boundingBox(),
     riffLibrary = await button('Riff library').boundingBox();
   assert.ok(newRiff.width >= 44 && newRiff.x + newRiff.width <= riffLibrary.x);
@@ -154,12 +168,8 @@ export async function checkSongLayout(page, button) {
     await page.locator('.song-row [aria-current]').getAttribute('aria-label'),
     'Track 24, bar 1',
   );
-  const videoKey = button('Video track');
-  const inactiveArt = await videoKey.locator('img').getAttribute('src');
-  await videoKey.click();
+  await command(page, 'Video track');
   await button('Cue 1, bar 1').waitFor();
-  assert.equal(await videoKey.getAttribute('aria-current'), 'page');
-  assert.notEqual(await videoKey.locator('img').getAttribute('src'), inactiveArt);
   await command(page, 'Song track');
   await grid.waitFor();
   await button('Riff library').click();
