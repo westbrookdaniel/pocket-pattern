@@ -1,6 +1,6 @@
 # Pocket Pattern
 
-A browser recreation of the PlayStation Music 2000 editor. All screens share a responsive HTML console with a transport, riff toolbar and searchable Options menu. The timeline shows more bars and channels as the window grows. The waveforms, graphs, video preview and bitmap artwork are drawn locally. Original screenshots appear in the separate [comparison gallery](http://localhost:4178/review/).
+A browser recreation of the PlayStation Music 2000 editor. All screens share a responsive HTML console with a transport, riff toolbar and searchable Options menu. The timeline shows more bars and channels as the window grows. The waveforms, graphs, video preview and bitmap artwork are drawn locally. Original screenshots appear in the separate [comparison gallery](review/index.html).
 
 ## Play
 
