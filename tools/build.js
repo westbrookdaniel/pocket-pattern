@@ -14,13 +14,14 @@ export async function buildApp() {
     legalComments: 'inline',
     loader: { '.wav': 'dataurl' },
   });
-  const [html, css, license, studio, samples] = await Promise.all(
+  const [html, css, license, studio, samples, consoleStyle] = await Promise.all(
     [
       'src/index.html',
       'src/ui/style.css',
       'node_modules/@ui-sdk/web/LICENSE',
       'src/studio/style.css',
       'src/samples/style.css',
+      'src/console/style.css',
     ].map((f) => readFile(root + f, 'utf8')),
   );
   const attribution =
@@ -28,7 +29,7 @@ export async function buildApp() {
     license +
     '\nAVP by Alejandro Delgado, CC BY 4.0. https://doi.org/10.5281/zenodo.3250230 · https://creativecommons.org/licenses/by/4.0/ · Vocal samples trimmed, normalized and sequenced. Model fitted on derived features.';
   const page = html
-    .replace('/* STYLES */', () => [css, studio, samples].join('\n'))
+    .replace('/* STYLES */', () => [css, studio, samples, consoleStyle].join('\n'))
     .replace(
       '/* BUNDLE */',
       () =>

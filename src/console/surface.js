@@ -1,0 +1,172 @@
+// A low-resolution CRT surface with keyboard- and pointer-accessible hit targets.
+export function surface() {
+  const host = document.createElement('section');
+  host.id = 'ps-console';
+  host.setAttribute('aria-label', 'Music console');
+  host.innerHTML =
+    '<div class="ps-frame"><div class="ps-pixels"><canvas width="480" height="360" aria-hidden="true"></canvas><div class="ps-hotspots"></div><section class="ps-popup" role="dialog" hidden></section></div></div><nav class="ps-pad" aria-label="Console controls"></nav><output class="ps-reader" aria-live="polite"></output>';
+  document.body.prepend(host);
+  const frame = host.querySelector('.ps-frame'),
+    pixels = host.querySelector('.ps-pixels'),
+    targets = host.querySelector('.ps-hotspots'),
+    popup = host.querySelector('.ps-popup'),
+    reader = host.querySelector('output'),
+    g = host.querySelector('canvas').getContext('2d');
+  new ResizeObserver(
+    () => (pixels.style.transform = 'scale(' + frame.clientWidth / 480 + ')'),
+  ).observe(frame);
+  const pad = host.querySelector('.ps-pad');
+  function control(symbol, title, name, fn) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.title = name;
+    b.ariaLabel = name;
+    const i = document.createElement('i');
+    i.textContent = symbol;
+    const span = document.createElement('span');
+    span.textContent = title;
+    b.append(i, span);
+    b.onclick = fn;
+    pad.append(b);
+    return b;
+  }
+  let zones = [],
+    signature = '',
+    buttons = [],
+    menu = null;
+  function hit(x, y, w, h, label, fn) {
+    zones.push({ x, y, w, h, label, fn });
+  }
+  function flush() {
+    const id = zones.map((z) => [z.x, z.y, z.w, z.h, z.label].join(',')).join('|');
+    if (id === signature) return;
+    signature = id;
+    const found = document.activeElement?.dataset.zone;
+    buttons = zones.map((z, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.tabIndex = z.y < 66 ? 0 : -1;
+      b.title = z.label;
+      b.ariaLabel = z.label;
+      b.dataset.zone = z.label;
+      Object.assign(b.style, {
+        left: z.x + 'px',
+        top: z.y + 'px',
+        width: z.w + 'px',
+        height: z.h + 'px',
+      });
+      b.onclick = (e) => {
+        const r = pixels.getBoundingClientRect();
+        zones[i]?.fn(
+          e,
+          e.detail
+            ? {
+                x: ((e.clientX - r.left) * 480) / r.width,
+                y: ((e.clientY - r.top) * 360) / r.height,
+              }
+            : { x: z.x + z.w / 2, y: z.y + z.h / 2 },
+        );
+      };
+      return b;
+    });
+    targets.replaceChildren(...buttons);
+    if (found) buttons.find((b) => b.dataset.zone === found)?.focus({ preventScroll: true });
+  }
+  function close() {
+    menu = null;
+    popup.hidden = true;
+    targets.inert = false;
+    popup.replaceChildren();
+  }
+  function open(title, items, { index = 0, side, audition, back } = {}) {
+    close();
+    targets.inert = true;
+    popup.hidden = false;
+    popup.ariaLabel = title;
+    const h = document.createElement('header');
+    h.textContent = title;
+    const list = document.createElement('div');
+    list.className = 'ps-list';
+    const rows = items.map(([name, action], i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = name;
+      b.onclick = () => {
+        close();
+        action();
+      };
+      b.onfocus = () => {
+        if (menu) menu.index = i;
+      };
+      return b;
+    });
+    list.append(...rows);
+    popup.append(h, list);
+    menu = { rows, index, side, audition, back };
+    focus(index);
+  }
+  function focus(index) {
+    if (!menu?.rows.length) return;
+    menu.index = (index + menu.rows.length) % menu.rows.length;
+    menu.rows[menu.index].focus({ preventScroll: true });
+    menu.rows[menu.index].scrollIntoView({ block: 'nearest' });
+  }
+  function form(title, fields, apply) {
+    close();
+    targets.inert = true;
+    popup.hidden = false;
+    popup.ariaLabel = title;
+    const h = document.createElement('header');
+    h.textContent = title;
+    const f = document.createElement('form'),
+      inputs = [];
+    for (const field of fields) {
+      const l = document.createElement('label'),
+        input = document.createElement('input');
+      l.textContent = field.label;
+      input.type = field.type ?? 'number';
+      input.value = field.value;
+      input.required = true;
+      for (const key of ['min', 'max', 'step', 'maxLength'])
+        if (field[key] != null) input[key] = field[key];
+      l.append(input);
+      f.append(l);
+      inputs.push(input);
+    }
+    const ok = document.createElement('button');
+    ok.textContent = 'Accept';
+    ok.type = 'submit';
+    f.append(ok);
+    f.onsubmit = (e) => {
+      e.preventDefault();
+      const values = inputs.map((i) => (i.type === 'number' ? i.valueAsNumber : i.value.trim()));
+      close();
+      apply(values);
+    };
+    popup.append(h, f);
+    menu = { form: true };
+    inputs[0]?.focus();
+    inputs[0]?.select();
+  }
+  return {
+    host,
+    g,
+    hit,
+    control,
+    open,
+    form,
+    close,
+    focus,
+    get menu() {
+      return menu;
+    },
+    start() {
+      zones = [];
+    },
+    finish: flush,
+    say(v) {
+      reader.textContent = v;
+    },
+    visible: () => !host.hidden,
+  };
+}

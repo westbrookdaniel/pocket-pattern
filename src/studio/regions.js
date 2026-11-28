@@ -53,6 +53,7 @@ export function joinNext(s, laneId, id) {
     id: uid(),
     name: r.name.slice(0, 86) + ' joined',
     bars: r.bars + next.bars,
+    channels: Math.max(r.channels ?? 1, next.channels ?? 1),
     notes: [...notes(r, a, 0), ...notes(next, b, r.bars * 16)],
   };
   s.riffs.push(joined);

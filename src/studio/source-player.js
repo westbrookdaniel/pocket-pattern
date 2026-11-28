@@ -13,6 +13,7 @@ export function sourcePlayer(host, changed) {
     duration = node('input'),
     rate = node('select'),
     status = node('p', 'hint');
+  let captureStart = null;
   let source = null,
     url = null,
     version = 0;
@@ -83,6 +84,7 @@ export function sourcePlayer(host, changed) {
   file.onchange = () => {
     version++;
     player.pause();
+    captureStart = null;
     if (url) URL.revokeObjectURL(url);
     url = null;
     source = file.files[0];
@@ -108,5 +110,45 @@ export function sourcePlayer(host, changed) {
   );
   box.append(summary, file, player, fields, status);
   host.append(box);
-  return { stop: () => player.pause() };
+  async function markRecording() {
+    if (!source) return file.click();
+    if (captureStart === null) {
+      if (player.paused) await player.play();
+      captureStart = player.currentTime;
+      return;
+    }
+    const elapsed = Math.min(30, player.currentTime - captureStart);
+    if (elapsed < 0.01) {
+      captureStart = null;
+      return;
+    }
+    start.value = captureStart.toFixed(3);
+    duration.value = elapsed.toFixed(3);
+    captureStart = null;
+    await capture.onclick();
+  }
+  return {
+    markRecording,
+    recording: () => captureStart !== null,
+    stop: () => {
+      player.pause();
+      captureStart = null;
+    },
+    player,
+    file,
+    duration,
+    rate,
+    mark,
+    capture,
+    status,
+    toggle: () => {
+      if (!source) return file.click();
+      if (player.paused) return player.play();
+      player.pause();
+    },
+    seek: (offset) => {
+      if (Number.isFinite(player.duration))
+        player.currentTime = Math.max(0, Math.min(player.duration, player.currentTime + offset));
+    },
+  };
 }

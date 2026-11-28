@@ -1,28 +1,50 @@
-export function panVoice(ctx, source, destination, pan) {
-  if (!pan) {
-    source.connect(destination);
-    return null;
+import { scheduleCurve } from './expression.js';
+export function routeVoice(ctx, source, destination, note = {}, time = 0, duration = 0.1) {
+  const nodes = [],
+    offset = note.offset ?? 0,
+    total = note.fullDuration ?? duration;
+  let tail = source;
+  if (note.levelCurve) {
+    const gain = ctx.createGain();
+    scheduleCurve(gain.gain, note.levelCurve, time, duration, offset, total);
+    tail.connect(gain);
+    nodes.push(gain);
+    tail = gain;
   }
-  const panner = ctx.createStereoPanner();
-  panner.pan.value = Math.max(-1, Math.min(1, pan));
-  source.connect(panner).connect(destination);
-  return panner;
+  if (note.pan || note.panCurve) {
+    const panner = ctx.createStereoPanner();
+    const pan = (v) => Math.max(-1, Math.min(1, (note.pan ?? 0) + v));
+    if (note.panCurve) scheduleCurve(panner.pan, note.panCurve, time, duration, offset, total, pan);
+    else panner.pan.value = pan(0);
+    tail.connect(panner);
+    nodes.push(panner);
+    tail = panner;
+  }
+  tail.connect(destination);
+  return nodes;
 }
-
 export function bendVoice(ctx, sources, time, duration, expression = {}) {
   const { bend = 0, vibrato = 0, offset = 0, fullDuration = duration } = expression;
-  if (bend) {
+  if (bend || expression.pitchCurve) {
     for (const { detune } of sources) {
       const tuning = detune.value;
-      const end = Math.min(duration, fullDuration - offset);
-      detune.setValueAtTime(tuning + 100 * bend * offset / fullDuration, time);
-      if (end > 0)
-        detune.linearRampToValueAtTime(tuning + 100 * bend * (offset + end) / fullDuration, time + end);
+      scheduleCurve(
+        detune,
+        expression.pitchCurve ?? [
+          [0, 0],
+          [1, 0],
+        ],
+        time,
+        duration,
+        offset,
+        fullDuration,
+        (v, x) => tuning + 100 * (v + bend * x),
+      );
     }
   }
   if (!vibrato) return null;
   const oscillator = ctx.createOscillator();
-  oscillator.frequency.value = 5.2;
+  oscillator.frequency.value = expression.vibratoRate ?? 5.2;
   const depth = ctx.createGain();
   depth.gain.value = 55 * Math.max(0, Math.min(1, vibrato));
   oscillator.connect(depth);
@@ -45,7 +67,7 @@ export function makeSynth(ctx, destination = ctx.destination) {
   const active = new Set();
   function note(track, pitch, velocity, time, length, expression) {
     const gain = ctx.createGain();
-    const panner = panVoice(ctx, gain, output, expression?.pan);
+    const routing = routeVoice(ctx, gain, output, expression, time, length);
     let source, end, filter;
     if (track === 'Drums' && pitch !== 36) {
       source = ctx.createBufferSource();
@@ -83,7 +105,7 @@ export function makeSynth(ctx, destination = ctx.destination) {
       source.disconnect();
       filter?.disconnect();
       gain.disconnect();
-      panner?.disconnect();
+      routing.forEach((node) => node.disconnect());
       vibrato?.oscillator.disconnect();
       vibrato?.depth.disconnect();
       active.delete(stop);

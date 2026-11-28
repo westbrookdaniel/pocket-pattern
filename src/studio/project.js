@@ -1,4 +1,6 @@
+import { curves, validCurve } from '../audio/expression.js';
 // Times in a project are zero-based bars. Compiled note times are sixteenths.
+export const MAX_SONG_BARS = 999;
 export const instruments = ['Drums', 'Bass', 'Lead', 'Keys', 'Pad', 'Pluck', 'Sample'];
 export const colors = ['#e5b949', '#4bcaa1', '#53bde3', '#a598ed', '#ec886f', '#b8d458'];
 export const shapes = ['Tunnel', 'Wireframe', 'Orbit', 'Terrain', 'Particles', 'Text'];
@@ -43,17 +45,17 @@ export function validSong(s) {
     s.version !== 1 ||
     !name(s.id) ||
     !name(s.name) ||
-    !int(s.bars, 1, 128) ||
+    !int(s.bars, 1, MAX_SONG_BARS) ||
     !int(s.bpm, 30, 300) ||
     !list(s.riffs, 2048) ||
     !list(s.lanes, 24) ||
     !s.lanes.length ||
-    !list(s.visuals, 768)
+    !list(s.visuals, MAX_SONG_BARS * 6)
   )
     return false;
   if (
     s.master !== undefined &&
-    (!list(s.master, 128) ||
+    (!list(s.master, MAX_SONG_BARS) ||
       !s.master.every(
         (m, i) =>
           m &&
@@ -71,6 +73,7 @@ export function validSong(s) {
       ids.has(r.id) ||
       !name(r.name) ||
       !int(r.bars, 1, 16) ||
+      !int(r.channels ?? 1, 1, 24) ||
       !int(r.color, 0, 5) ||
       !list(r.notes, 8192)
     )
@@ -80,6 +83,7 @@ export function validSong(s) {
       if (
         !n ||
         !instruments.includes(n.instrument) ||
+        !int(n.channel ?? 0, 0, (r.channels ?? 1) - 1) ||
         !int(n.step, 0, r.bars * 16 - 1) ||
         !int(n.length, 1, r.bars * 16 - n.step) ||
         !int(n.pitch, 0, 127) ||
@@ -88,6 +92,9 @@ export function validSong(s) {
         (n.muted !== undefined && typeof n.muted !== 'boolean') ||
         (n.bend !== undefined && !inRange(n.bend, -12, 12)) ||
         (n.vibrato !== undefined && !inRange(n.vibrato, 0, 1)) ||
+        Object.keys(curves).some((k) => n[k] !== undefined && !validCurve(n[k], k)) ||
+        (n.sampleStart !== undefined && !inRange(n.sampleStart, 0, 1)) ||
+        (n.vibratoRate !== undefined && !inRange(n.vibratoRate, 0.1, 32)) ||
         (n.pan !== undefined && !inRange(n.pan, -1, 1)) ||
         (n.instrument === 'Sample' && !name(n.sampleId))
       )
@@ -104,9 +111,17 @@ export function validSong(s) {
       ))
   )
     return false;
+  if (
+    s.jamMelody !== undefined &&
+    (!Array.isArray(s.jamMelody) ||
+      s.jamMelody.length !== 4 ||
+      !s.jamMelody.every((id) => id === null || ids.has(id)))
+  )
+    return false;
   let eventCount = 0;
   const clipIds = new Set();
-  for (const l of s.lanes) {
+  const occupied = s.lanes.map(() => new Uint8Array(s.bars));
+  for (const [index, l] of s.lanes.entries()) {
     const m = l.mix;
     if (
       !m ||
@@ -115,8 +130,8 @@ export function validSong(s) {
       !inRange(m.cutoff, 20, 20000) ||
       typeof m.mute !== 'boolean' ||
       typeof m.solo !== 'boolean' ||
-      !list(l.clips, 128) ||
-      !list(l.automation, 384)
+      !list(l.clips, MAX_SONG_BARS) ||
+      !list(l.automation, MAX_SONG_BARS * 3)
     )
       return false;
     let end = 0;
@@ -132,7 +147,12 @@ export function validSong(s) {
       )
         return false;
       end = c.bar + ids.get(c.riff).bars;
-      if (end > s.bars) return false;
+      const last = index + (ids.get(c.riff).channels ?? 1);
+      if (end > s.bars || last > s.lanes.length) return false;
+      for (let i = index; i < last; i++) {
+        if (occupied[i].subarray(c.bar, end).includes(1)) return false;
+        occupied[i].fill(1, c.bar, end);
+      }
       eventCount += ids.get(c.riff).notes.reduce((count, n) => count + (n.repeat ?? 1), 0);
       if (eventCount > 120000) return false;
       clipIds.add(c.id);
@@ -174,15 +194,22 @@ export function placeClip(s, laneId, riffId, bar, movingId = null) {
     riff = s.riffs.find((r) => r.id === riffId);
   if (!lane || !riff || !Number.isInteger(bar) || bar < 0 || bar + riff.bars > s.bars)
     throw Error('The riff needs more room. Extend the song or choose an earlier bar.');
-  if (
-    lane.clips.some(
-      (c) =>
+  const startLane = s.lanes.indexOf(lane),
+    lastLane = startLane + (riff.channels ?? 1);
+  if (lastLane > s.lanes.length) throw Error('The riff needs more channels.');
+  const byId = new Map(s.riffs.map((r) => [r.id, r]));
+  for (let i = 0; i < lastLane; i++) {
+    for (const c of s.lanes[i].clips) {
+      const other = byId.get(c.riff);
+      if (
         c.id !== movingId &&
-        bar < c.bar + s.riffs.find((r) => r.id === c.riff).bars &&
-        bar + riff.bars > c.bar,
-    )
-  )
-    throw Error('That channel already has a riff in those bars.');
+        i + (other.channels ?? 1) > startLane &&
+        bar < c.bar + other.bars &&
+        c.bar < bar + riff.bars
+      )
+        throw Error('That channel already has a riff in those bars.');
+    }
+  }
   const old = s.lanes.flatMap((l) => l.clips).find((c) => c.id === movingId);
   if (old) for (const l of s.lanes) l.clips = l.clips.filter((c) => c.id !== old.id);
   const c = {
@@ -198,35 +225,38 @@ export function placeClip(s, laneId, riffId, bar, movingId = null) {
 }
 export function compileSong(s) {
   const riffs = new Map(s.riffs.map((r) => [r.id, r]));
-  return {
-    bpm: s.bpm,
-    master: s.master ?? [],
-    bars: s.bars,
-    lanes: s.lanes.map(({ id, mix, automation, clips }) => ({
-      id,
-      mix: { ...mix },
-      automation: [...automation],
-      events: clips
-        .flatMap((c) =>
-          riffs.get(c.riff).notes.flatMap((n) => {
-            if (n.muted) return [];
-            const repeats = n.repeat ?? 1,
-              length = n.length / repeats;
-            return Array.from({ length: repeats }, (_, i) => ({
-              ...n,
-              step: c.bar * 16 + n.step + i * length,
-              length,
-              pitch:
-                n.instrument === 'Drums'
-                  ? n.pitch
-                  : Math.max(0, Math.min(127, n.pitch + c.transpose)),
-              velocity: n.velocity * c.gain,
-            }));
-          }),
-        )
-        .sort((a, b) => a.step - b.step),
-    })),
-  };
+  const lanes = s.lanes.map(({ id, mix, automation }) => ({
+    id,
+    mix: { ...mix },
+    automation: [...automation],
+    events: [],
+  }));
+  for (const [base, lane] of s.lanes.entries())
+    for (const c of lane.clips) {
+      for (const n of riffs.get(c.riff).notes) {
+        if (n.muted) continue;
+        const repeats = n.repeat ?? 1,
+          length = n.length / repeats;
+        for (let i = 0; i < repeats; i++)
+          lanes[base + (n.channel ?? 0)].events.push({
+            ...n,
+            step: c.bar * 16 + n.step + i * length,
+            length,
+            pitch:
+              n.instrument === 'Drums'
+                ? n.pitch
+                : Math.max(0, Math.min(127, n.pitch + c.transpose)),
+            velocity: n.velocity * c.gain,
+          });
+      }
+    }
+  lanes.forEach((l) => l.events.sort((a, b) => a.step - b.step));
+  return { bpm: s.bpm, master: s.master ?? [], bars: s.bars, lanes };
+}
+export function riffSong(s, riff) {
+  const lanes = Array.from({ length: riff.channels ?? 1 }, () => makeLane(riff.name));
+  lanes[0].clips.push({ id: 'audition', bar: 0, riff: riff.id, gain: 1, transpose: 0 });
+  return { ...s, bars: riff.bars, master: [], lanes };
 }
 export function captureRiff(pattern, title, track = null) {
   const notes = Object.entries(pattern.tracks)

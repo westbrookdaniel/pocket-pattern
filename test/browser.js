@@ -1,3 +1,4 @@
+import { checkConsole } from './console-browser.js';
 import { checkStudio } from './studio-browser.js';
 import { checkGridInteraction } from './grid-interaction.js';
 import assert from 'node:assert/strict';
@@ -18,7 +19,7 @@ const server = createServer((_req, res) => {
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const url = 'http://127.0.0.1:' + server.address().port;
 const tmp = await mkdtemp(join(tmpdir(), 'pocket-audio-test-'));
-async function session(wav, run) {
+async function session(wav, run, consoleMode = false) {
   const browser = await chromium.launch({
     channel: process.env.CHROME_CHANNEL ?? 'chrome',
     args: [
@@ -32,10 +33,15 @@ async function session(wav, run) {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(url);
-    await page
-      .getByRole('navigation', { name: 'Studio views' })
-      .getByRole('button', { name: 'Voice', exact: true })
-      .click();
+    if (!consoleMode) {
+      await page.getByRole('button', { name: 'Options', exact: true }).click();
+      await page.getByRole('button', { name: 'Studio workspace', exact: true }).click();
+      await page.getByLabel('Switch song').selectOption({ label: 'Night Transit' });
+      await page
+        .getByRole('navigation', { name: 'Studio views' })
+        .getByRole('button', { name: 'Voice', exact: true })
+        .click();
+    }
     const button = (name) => page.getByRole('button', { name, exact: true });
     await run(page, button);
     assert.deepEqual(errors, []);
@@ -175,6 +181,7 @@ try {
     await button('Restore').first().click();
     assert.deepEqual(await saved(), copied);
   });
+  await session(wav, checkConsole, true);
   await session(wav, (page) => checkStudio(page, tmp));
   console.log(
     'Verified microphone transcription and punch-in, editing, history, song arrangement, automation, jam recording, sample capture, portable projects, stereo export and mobile views.',

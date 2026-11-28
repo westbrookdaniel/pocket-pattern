@@ -51,6 +51,12 @@ export function arrange(host, s, selection, actions) {
     grid.append(ruler);
   }
   const riffs = new Map(s.riffs.map((r) => [r.id, r]));
+  const starts = s.lanes.map(() => new Map());
+  for (const [i, l] of s.lanes.entries())
+    for (const clip of l.clips) {
+      for (let channel = 0; channel < (riffs.get(clip.riff).channels ?? 1); channel++)
+        starts[i + channel].set(clip.bar, { clip, owner: l });
+    }
   for (const [i, l] of s.lanes.entries()) {
     const head = button('', () => actions.select(l.id, null, selection.bar), 'channel-name');
     head.append(node('small', '', String(i + 1).padStart(2, '0')), node('span', '', l.name));
@@ -58,12 +64,16 @@ export function arrange(host, s, selection, actions) {
     head.classList.toggle('selected', laneId === l.id);
     grid.append(head);
     for (let b = 0; b < s.bars; ) {
-      const c = l.clips.find((c) => c.bar === b),
+      const occupied = starts[i].get(b),
+        c = occupied?.clip,
         r = c ? riffs.get(c.riff) : null,
         pos = b;
       const cell = button(
         '',
-        () => (c ? actions.select(l.id, c.id, pos) : actions.place(l.id, selection.riffId, pos)),
+        () =>
+          c
+            ? actions.select(occupied.owner.id, c.id, pos)
+            : actions.place(l.id, selection.riffId, pos),
         c ? 'region' : 'slot',
       );
       cell.setAttribute(

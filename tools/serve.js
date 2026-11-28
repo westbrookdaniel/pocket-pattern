@@ -11,13 +11,15 @@ const server = createServer(async (req, res) => {
     return;
   }
   try {
-    if (path === '/review' || path === '/review/') {
+    if (path === '/review' || path === '/review/' || path === '/review/workspace.html') {
       if (path === '/review') {
         res.writeHead(302, { Location: '/review/' });
         res.end();
         return;
       }
-      const body = await readFile(root + 'review/index.html');
+      const body = await readFile(
+        root + (path.endsWith('workspace.html') ? 'review/workspace.html' : 'review/index.html'),
+      );
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       res.end(body);
       return;

@@ -1,18 +1,22 @@
-import { makeLane, uid, placeClip } from './project.js';
+import { MAX_SONG_BARS, makeLane, uid, placeClip } from './project.js';
 // Keep simultaneous triggers and releases on the sixteenth grid when turning a jam into regions.
 export function writePerformance(song, hits) {
   const banks = new Map();
   for (const hit of hits) {
     const riff = song.riffs.find((r) => r.id === hit.riff);
     if (!riff || hit.end <= hit.start) continue;
-    if (hit.end > 128 * 16) throw Error('The performance exceeds the 128-bar song limit.');
+    if (hit.end > MAX_SONG_BARS * 16)
+      throw Error('The performance exceeds the 999-bar song limit.');
     const notes = banks.get(hit.bank) ?? [];
     banks.set(hit.bank, notes);
-    for (let cycle = hit.start; cycle < hit.end; cycle += riff.bars * 16) {
-      for (const n of riff.notes) {
+    const period = hit.note ? 16 : riff.bars * 16;
+    for (let cycle = hit.start - ((hit.offset ?? 0) % period); cycle < hit.end; cycle += period) {
+      for (const n of hit.note ? [hit.note] : riff.notes) {
         const step = cycle + n.step;
-        if (step >= hit.end) continue;
-        notes.push({ ...n, step, length: Math.min(n.length, hit.end - step) });
+        const start = Math.max(step, hit.start),
+          end = Math.min(step + n.length, hit.end);
+        if (end <= start) continue;
+        notes.push({ ...n, channel: 0, step: start, length: end - start });
       }
     }
   }

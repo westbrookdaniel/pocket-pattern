@@ -1,6 +1,27 @@
 # Pocket Pattern
 
-A browser music workstation built around the PlayStation Music 2000 workflow. Open the eight-bar demo, press **Play song**, and double-click a coloured region to edit its riff. Recording, synthesis, storage and WAV export run locally.
+A browser recreation of the PlayStation Music 2000 editor. The default display uses a 480 × 360 raster, a six-icon toolbar, a status strip, an eight-channel by eighteen-bar viewport, and a controller-driven cursor. The coloured tiles, sample waveform, counters, menus and song data are all live. The graphics are drawn locally. Original screenshots appear in the separate [comparison gallery](http://localhost:4178/review/).
+
+## Play
+
+On a fresh library, **Start / Space** plays Ion Drive, a 32-bar demo with multi-channel riffs. If you already have songs, open **Load and save → Demo disc → Load** to try it. Your existing songs stay in local memory.
+
+| Original control | Browser | Action on the song track |
+| --- | --- | --- |
+| Directional pad | Arrow keys or the four arrows below the display | Move the cursor across 24 channels and 999 bars |
+| Cross | X, Enter, or click | Pick up the riff under the cursor or place the loaded riff |
+| Circle | C, right-click, or Menu | Open the current screen’s commands |
+| Triangle | Escape or Back | Leave the menu or editor |
+| Square | Delete | Remove a riff or note |
+| Start | Space or Play | Play from the cursor, audition the highlighted library riff, or audition the edited riff |
+| L1 / R1 / R2 | L / R / P | Open the library, riff editor, or palette |
+| Select | A | Mark the first and last corners of an area to cut or copy |
+
+In the library, left/right changes instrument group, up/down highlights a riff, Start auditions and Cross loads it. Song → World view displays 24 channels and 50 bars. In the riff editor the blue selectors along the bottom change the active channel. The right-hand graphs open volume, pan and pitch envelopes. Click the graph to add or adjust a point, or choose a preset. The same envelopes drive live playback and WAV export.
+
+Jam supports four standard-mapping browser controllers. Face buttons play riffs, Start with a face button latches, shoulder buttons trigger additional riffs, and left/right temporarily substitutes a break. The centre pad in each quadrant opens button assignments and melody mode. Pointer and keyboard pads toggle. Select opens the Jam menu to record and keep the performance.
+
+Options opens the voice recorder, mixer or full studio workspace. **Return to console** switches back. The CD player accepts local audio. Press its red record button to mark a sample start, then press it again to copy the played section. Source audio stays on the device.
 
 ## Run
 
@@ -17,7 +38,7 @@ Open [localhost:4178](http://localhost:4178). The server binds to loopback. Use 
 
 | View | What you can do |
 | --- | --- |
-| Song | Layer reusable riffs across up to 24 channels and 128 bars. Choose a riff and click an empty bar, or move it by dragging. Duplicate, transpose, adjust gain, clone an independent version, split a multi-bar region or join its neighbour. World view shows the whole song and supports copying rectangular channel/bar selections. |
+| Song | Layer reusable riffs across up to 24 channels and 999 bars. Choose a riff and click an empty bar, or move it by dragging. Duplicate, transpose, adjust gain, clone an independent version, split a multi-bar region or join its neighbour. World view shows the whole song and supports copying rectangular channel/bar selections. |
 | Riff | Draw polyphonic notes on sixteenth steps, drag a note to move it, edit length, velocity, pan, repeats, mute, bend and vibrato, or sing a replacement bar. Edits follow the riff wherever it appears. |
 | Samples | Import or record mono/stereo audio. Select a waveform range, zoom, cut, copy, paste, mix, trim, reverse, normalize, pitch, set a loop point and ADSR, or process the selection with a filter or effect. Source player lets you audition a longer local file and copy up to 30 seconds at a selected rate. |
 | Mixer | Change channel level, stereo pan, filter, echo and reverb. Mute or solo individual channels. Write volume, pan or cutoff points at bar boundaries; the renderer interpolates between them. The conductor sets song tempo and transposition by bar. |
@@ -41,6 +62,7 @@ The header switches between locally saved songs. **History** restores edits from
 
 | Directory | Responsibility |
 | --- | --- |
+| `src/console/` | Logical-pixel display, controller input, song/riff grids, waveform, envelopes, file slots and four-player screen |
 | `src/analysis/` | PCM resampling, spectral onsets, drum features and model, pitch and tempo estimation |
 | `src/audio/` | Timestamped microphone capture, audio-clock scheduling, chip instruments, example recording |
 | `src/sequencer/` | Quantization, note overlap rules and local session storage |

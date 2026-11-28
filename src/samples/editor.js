@@ -580,6 +580,18 @@ export function mountSamples(host, { onChange = () => {} } = {}) {
 
   return {
     refresh,
+    snapshot: () => current && { current, cursor, ...viewport() },
+    mark(kind, frame) {
+      if (!current || working || recorder) return;
+      if (kind === 'Cursor') updateCursor(Math.round(frame));
+      else if (kind === 'Loop point')
+        edit({
+          loopPoint: Math.min(current.end - 1, Math.max(current.start, Math.round(frame))),
+          loop: true,
+        });
+      else apply(trimSample(current, kind === 'Start' ? 'start' : 'end', frame));
+    },
+    control: (id) => el[id],
     stop() {
       const capturing = !!recorder || el.status.textContent === 'Opening microphone…';
       finishDrag(false);

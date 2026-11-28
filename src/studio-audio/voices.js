@@ -1,4 +1,5 @@
-import { bendVoice, makeSynth, panVoice } from '../audio/synth.js';
+import { sampleOffset } from '../audio/expression.js';
+import { bendVoice, makeSynth, routeVoice } from '../audio/synth.js';
 
 const PATCHES = {
   Pad: {
@@ -87,8 +88,9 @@ export function createVoices(ctx, destination) {
 
   function sample(note, time, buffer) {
     const rate = 2 ** ((note.pitch - 60) / 12);
-    const bendRate = ((note.bend ?? 0) * Math.LN2) / (12 * note.fullDuration);
-    let offset = rate * (bendRate ? Math.expm1(bendRate * note.offset) / bendRate : note.offset);
+    let offset =
+      rate * sampleOffset(note) +
+      (note.sampleStart ?? 0) * Math.max(0, buffer.duration - 1 / buffer.sampleRate);
     const source = ctx.createBufferSource();
     source.buffer = buffer;
     source.playbackRate.value = rate;
@@ -106,10 +108,10 @@ export function createVoices(ctx, destination) {
     const gain = ctx.createGain();
     const duration = sampleEnvelope(note, gain.gain, time);
     source.connect(gain);
-    const panner = panVoice(ctx, gain, destination, note.pan);
+    const routing = routeVoice(ctx, gain, destination, note, time, note.duration);
     const motion = bendVoice(ctx, [source], time, note.duration, note);
     const sources = motion ? [source, motion.oscillator] : [source];
-    const nodes = [gain, panner, motion?.depth].filter(Boolean);
+    const nodes = [gain, ...routing, motion?.depth].filter(Boolean);
     source.start(time, offset);
     track(sources, nodes, time + duration);
   }
@@ -131,7 +133,7 @@ export function createVoices(ctx, destination) {
     filter.frequency.setValueAtTime(sound.filter, time);
     if (sound.decay) filter.frequency.exponentialRampToValueAtTime(380, end);
     filter.connect(gain);
-    const panner = panVoice(ctx, gain, destination, note.pan);
+    const routing = routeVoice(ctx, gain, destination, note, time, note.duration);
     const levels = [];
     const sources = sound.oscillators.map(([type, ratio, detune, amount]) => {
       const source = ctx.createOscillator();
@@ -147,7 +149,11 @@ export function createVoices(ctx, destination) {
     });
     const motion = bendVoice(ctx, sources, time, duration, note);
     if (motion) sources.push(motion.oscillator);
-    track(sources, [filter, gain, panner, motion?.depth, ...levels].filter(Boolean), end + 0.001);
+    track(
+      sources,
+      [filter, gain, ...routing, motion?.depth, ...levels].filter(Boolean),
+      end + 0.001,
+    );
   }
 
   return {

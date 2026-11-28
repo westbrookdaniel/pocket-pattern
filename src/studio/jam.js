@@ -1,5 +1,5 @@
 import { button, node } from './arranger.js';
-import { makeLane } from './project.js';
+import { riffSong } from './project.js';
 import { playSong } from '../studio-audio/index.js';
 const keyBanks = ['1234', 'qwer', 'asdf', 'zxcv'];
 export function jam(host, { song, score, context, loadSample, onError, commitJam, assign }) {
@@ -10,7 +10,30 @@ export function jam(host, { song, score, context, loadSample, onError, commitJam
     active = false,
     frame,
     gameKeys = new Set();
-  let clock;
+  let clock, recordControl;
+  const momentary = new Set(),
+    breaks = new Map(),
+    melodySteps = [11, 9, 12, 7, 4, 5, 2, 0];
+  function beginHit(v) {
+    if (!take || !v.player || v.silent) return;
+    v.hit = {
+      bank: v.bank,
+      riff: v.riff,
+      start: step(),
+      offset: Math.floor(v.player.position() * 16),
+      note: v.note,
+    };
+    take.hits.push(v.hit);
+  }
+  function silence(bank, value) {
+    for (const v of voices.values())
+      if (v.bank === bank && !v.extra && v.player && v.silent !== value) {
+        if (value) closeHit(v);
+        v.silent = value;
+        for (const id of v.lanes) v.player.setMix(id, { mute: value });
+        if (!value) beginHit(v);
+      }
+  }
   const step = () => Math.max(0, Math.round(((clock.currentTime - take.start) * song().bpm) / 15));
   function closeHit(voice) {
     if (take && voice?.hit) {
@@ -29,15 +52,18 @@ export function jam(host, { song, score, context, loadSample, onError, commitJam
     for (const k of voices.keys()) stopVoice(k);
     cancelAnimationFrame(frame);
     gameKeys.clear();
+    momentary.clear();
+    breaks.clear();
     active = false;
     take = null;
   }
-  async function trigger(bank, pad) {
+  async function trigger(bank, pad, oneShot = false, keyOverride) {
+    const k = keyOverride ?? bank + ':' + (oneShot ? 'break' : '') + pad;
+    let intendedVoice;
     try {
       const s = song(),
-        riff = s.riffs.find((r) => r.id === selected[bank]?.[pad]);
+        riff = s.riffs.find((r) => r.id === (s.jamMelody?.[bank] ?? selected[bank]?.[pad]));
       if (!riff) return;
-      const k = bank + ':' + pad;
       if (voices.has(k)) {
         stopVoice(k);
         updateLights();
@@ -45,15 +71,47 @@ export function jam(host, { song, score, context, loadSample, onError, commitJam
       }
       const token = serial,
         voice = {};
+      intendedVoice = voice;
       voices.set(k, voice);
       updateLights();
       const ctx = await context();
       clock = ctx;
       if (token !== serial || voices.get(k) !== voice) return;
-      const lane = makeLane(riff.name);
-      lane.clips = [{ id: 'jam', bar: 0, riff: riff.id, gain: 1, transpose: 0 }];
-      const music = await score({ ...s, bars: riff.bars, master: [], lanes: [lane] });
-      const player = await playSong(ctx, music, { loadSample, loop: true });
+      let audition = riff;
+      const melody = !!s.jamMelody?.[bank];
+      if (melody) {
+        const src = riff.notes.find((n) => n.instrument !== 'Drums') ?? riff.notes[0];
+        if (!src) {
+          stopVoice(k);
+          updateLights();
+          return;
+        }
+        const base = 12 * Math.floor(src.pitch / 12);
+        voice.note = {
+          ...src,
+          pitch: Math.min(127, base + melodySteps[pad + (oneShot ? 4 : 0)]),
+          channel: 0,
+          step: 0,
+          length: 16,
+        };
+        audition = { ...riff, bars: 1, channels: 1, notes: [voice.note] };
+      }
+      const solo = riffSong(s, audition);
+      if (melody) solo.riffs = [audition];
+      const music = await score(solo);
+      const player = await playSong(ctx, music, {
+        loadSample,
+        loop: !oneShot,
+        onEnd: oneShot
+          ? () => {
+              if (voices.get(k) === voice) {
+                closeHit(voice);
+                voices.delete(k);
+                updateLights();
+              }
+            }
+          : undefined,
+      });
       if (token !== serial || voices.get(k) !== voice) {
         player.stop();
         return;
@@ -61,12 +119,13 @@ export function jam(host, { song, score, context, loadSample, onError, commitJam
       voice.player = player;
       voice.bank = bank;
       voice.riff = riff.id;
-      if (take) {
-        voice.hit = { bank, riff: riff.id, start: step() };
-        take.hits.push(voice.hit);
-      }
+      voice.extra = oneShot;
+      voice.lanes = music.lanes.map((l) => l.id);
+      if (breaks.has(bank) && !oneShot) silence(bank, true);
+      else beginHit(voice);
     } catch (e) {
-      stopVoice(bank + ':' + pad);
+      if (voices.get(k) !== intendedVoice) return;
+      stopVoice(k);
       updateLights();
       onError(e);
     }
@@ -79,14 +138,51 @@ export function jam(host, { song, score, context, loadSample, onError, commitJam
   function poll() {
     if (!active) return;
     const down = new Set();
+    const consoleMode = document.body.classList.contains('ps-mode');
+    const menuOpen = consoleMode && !document.querySelector('.ps-popup')?.hidden;
     for (const [i, g] of Array.from(navigator.getGamepads?.() ?? []).entries())
       if (g && i < 4) {
-        for (let p = 0; p < 4; p++)
+        const direction =
+          !menuOpen && consoleMode
+            ? g.buttons[14]?.pressed
+              ? 0
+              : g.buttons[15]?.pressed
+                ? 1
+                : null
+            : null;
+        if (direction !== null && breaks.get(i) !== direction) {
+          if (breaks.has(i)) stopVoice(i + ':fill');
+          breaks.set(i, direction);
+          silence(i, true);
+          trigger(i, direction, true, i + ':fill');
+        } else if (direction === null && breaks.delete(i)) {
+          stopVoice(i + ':fill');
+          silence(i, false);
+        }
+        for (let p = 0; p < 8; p++)
           if (g.buttons[p]?.pressed) {
             const k = i + ':' + p;
             down.add(k);
-            if (!gameKeys.has(k)) trigger(i, p);
+            if (!gameKeys.has(k) && !menuOpen) {
+              const id = i + ':' + (p >= 4 ? 'break' : '') + (p % 4);
+              const had = voices.has(id);
+              trigger(i, p % 4, p >= 4);
+              if (consoleMode && !had && (p >= 4 || !g.buttons[9]?.pressed)) momentary.add(k);
+            }
           }
+      }
+    for (const bank of breaks.keys())
+      if (!navigator.getGamepads?.()[bank]) {
+        breaks.delete(bank);
+        stopVoice(bank + ':fill');
+        silence(bank, false);
+      }
+    for (const key of momentary)
+      if (!down.has(key)) {
+        const [i, p] = key.split(':').map(Number);
+        stopVoice(i + ':' + (p >= 4 ? 'break' : '') + (p % 4));
+        momentary.delete(key);
+        updateLights();
       }
     gameKeys = down;
     frame = requestAnimationFrame(poll);
@@ -102,23 +198,20 @@ export function jam(host, { song, score, context, loadSample, onError, commitJam
           if (!take) {
             clock = await context();
             take = { start: clock.currentTime, hits: [] };
-            for (const v of voices.values())
-              if (v.player) {
-                v.hit = { bank: v.bank, riff: v.riff, start: 0 };
-                take.hits.push(v.hit);
-              }
+            for (const v of voices.values()) beginHit(v);
             record.textContent = 'Keep performance';
             return;
           }
           const hits = take.hits;
           stop();
           record.textContent = 'Record jam';
-          if (hits.length) commitJam(hits);
-          else render();
+          if (hits.length && commitJam(hits)) return 'saved';
+          render();
         } catch (e) {
           onError(e);
         }
       });
+    recordControl = record;
     top.append(node('h2', '', 'Music jam'), record);
     for (let bank = 0; bank < 4; bank++) {
       const part = node('section', 'jam-player');
@@ -180,12 +273,30 @@ export function jam(host, { song, score, context, loadSample, onError, commitJam
       return;
     for (const [i, keys] of keyBanks.entries()) {
       const p = keys.indexOf(e.key.toLowerCase());
-      if (p >= 0) {
+      if (
+        p >= 0 &&
+        (document.querySelector('.ps-popup')?.hidden !== false ||
+          !document.body.classList.contains('ps-mode'))
+      ) {
         e.preventDefault();
         trigger(i, p);
         return;
       }
     }
   });
-  return { render, stop };
+  return {
+    render,
+    stop,
+    trigger,
+    record: () => recordControl?.onclick(),
+    break: (bank, pad) => trigger(bank, pad, true),
+    down: (bank, pad) => voices.has(bank + ':' + pad),
+    elapsed: () => {
+      const sec = take ? Math.max(0, Math.floor(clock.currentTime - take.start)) : 0;
+      return [Math.floor(sec / 3600), Math.floor(sec / 60) % 60, sec % 60]
+        .map((v) => String(v).padStart(2, '0'))
+        .join(':');
+    },
+    isRecording: () => !!take,
+  };
 }

@@ -3,523 +3,414 @@
   <meta charset="utf-8" /><meta
     name="viewport"
     content="width=device-width,initial-scale=1"
-  /><title>Music 2000 and Pocket Pattern · UI review</title
+  /><title>Music 2000 · console comparison</title
   ><style>
-    * {
-      box-sizing: border-box;
+    :root {
+      color-scheme: dark;
+      font: 16px/1.45 system-ui;
+      color: #e4e9ed;
+      background: #111820;
     }
     body {
-      color: #dce6f3;
-      background: #101625;
-      font:
-        16px/1.55 system-ui,
-        sans-serif;
-      margin: 0;
-    }
-    main {
-      max-width: 1340px;
+      max-width: 1250px;
       margin: auto;
-      padding: 28px clamp(14px, 3vw, 50px) 60px;
-    }
-    header {
-      border-bottom: 1px solid #475676;
-      padding-bottom: 20px;
+      padding: 20px clamp(12px, 3vw, 42px) 55px;
     }
     h1 {
-      font-size: clamp(28px, 4vw, 46px);
-      margin: 0;
-      letter-spacing: -0.05em;
+      font-size: clamp(25px, 4vw, 42px);
+      line-height: 1.1;
+      margin: 12px 0;
     }
     h2 {
-      font-size: 23px;
-      letter-spacing: -0.035em;
-      margin: 0 0 12px;
+      font-size: 22px;
+      margin: 0 0 10px;
+    }
+    p {
+      max-width: 88ch;
+    }
+    a {
+      color: #a9dcff;
     }
     section {
       padding: 24px 0;
-      border-bottom: 1px solid #394258;
-    }
-    a {
-      color: #bddd98;
-    }
-    p {
-      max-width: 100ch;
-      margin: 8px 0;
+      border-top: 1px solid #3b4651;
     }
     .pair,
-    .extra {
+    .more {
       display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-    }
-    .extra {
-      grid-template-columns: repeat(auto-fit, minmax(235px, 1fr));
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
     }
     figure {
       margin: 0;
-      background: #182135;
-      border: 1px solid #35415a;
       min-width: 0;
     }
-    figure img {
-      display: block;
+    img {
+      aspect-ratio: 4/3;
       width: 100%;
-      height: clamp(180px, 26vw, 350px);
       object-fit: contain;
-      background: #0a0f19;
+      background: #05080c;
+      display: block;
     }
     figcaption {
-      padding: 6px 10px;
       font-size: 13px;
-      color: #bdc9da;
+      margin: 3px 0 2px;
+      color: #b8cbd5;
+    }
+    .more img {
+      height: 300px;
+    }
+    video {
+      width: min(100%, 820px);
+      background: #03080e;
     }
     nav {
       display: flex;
+      gap: 8px 18px;
       flex-wrap: wrap;
-      gap: 5px 16px;
-      margin-top: 16px;
+      margin: 12px 0 20px;
     }
-    .sources {
+    .source {
       font-size: 13px;
     }
-    video {
-      width: min(740px, 100%);
-      display: block;
-    }
-    .phone img {
-      height: 490px;
-    }
-    @media (max-width: 650px) {
-      .pair {
+    @media (max-width: 560px) {
+      .pair,
+      .more {
         grid-template-columns: 1fr;
       }
-      .pair img {
+      .more img {
         height: auto;
-        max-height: 360px;
       }
     }
   </style>
-  <main>
-    <header>
-      <h1>Music 2000 and Pocket Pattern</h1>
-      <p>
-        Full-colour PlayStation captures and gameplay frames appear on the left, with the working
-        browser editor on the right. Open an image for the full capture.
-      </p>
-      <nav>
-        <a href="#screen-0">Song arranger</a><a href="#screen-1">Riff library and World view</a
-        ><a href="#screen-2">Riff editor</a><a href="#screen-3">Sample editor</a
-        ><a href="#screen-4">Effects and mix automation</a><a href="#screen-5">Video timeline</a
-        ><a href="#screen-6">Four-player jam</a><a href="#screen-7">Song files and history</a
-        ><a href="#voice">Voice and phone</a><a href="#footage">Footage</a>
-      </nav>
-    </header>
-    <section id="screen-0">
-      <h2>Song arranger</h2>
-      <div class="pair">
-        <figure>
-          <a href="assets/original-arranged.webp"
-            ><img src="assets/original-arranged.webp" alt="TRANCE1 playing on PlayStation"
-          /></a>
-          <figcaption>TRANCE1 playing on PlayStation</figcaption>
-        </figure>
-        <figure>
-          <a href="assets/web-song.webp"
-            ><img src="assets/web-song.webp" alt="Night Transit playing in the browser"
-          /></a>
-          <figcaption>Night Transit playing in the browser</figcaption>
-        </figure>
-      </div>
-      <p>
-        In the original library, Start auditions a riff and X loads it. Back on the song grid, X places it at the cursor. Time runs left to right.
-        Riffs on different channels play together. The bottom ruler, focus rectangle and top
-        counters identify the edit position.
-      </p>
-      <p>
-        The web build keeps ten numbered channels visible in the demo. Names and note previews
-        occupy the coloured blocks, and the left palette stays open. Eight demo bars fit at desktop
-        width. The manual describes 18 bars in the normal view. The web transport adds a stereo output
-        meter.
-      </p>
-      <p class="sources">
-        <a
-          href="https://archive.org/download/music-2000-europe-en-fr-de-es-it/Music2000_Manual.pdf#page=8"
-          >Manual, printed pp. 11–14</a
-        >
-        ·
-        <a href="https://gamefabrique.com/games/mtv-music-generator/"
-          >PlayStation capture gallery</a
-        >
-      </p>
-    </section>
-    <section id="screen-1">
-      <h2>Riff library and World view</h2>
-      <div class="pair">
-        <figure>
-          <a href="assets/original-palette.webp"
-            ><img src="assets/original-palette.webp" alt="Library over the console arrangement"
-          /></a>
-          <figcaption>Library over the console arrangement</figcaption>
-        </figure>
-        <figure>
-          <a href="assets/web-world.webp"
-            ><img
-              src="assets/web-world.webp"
-              alt="Palette beside the timeline and whole-song overview below"
-          /></a>
-          <figcaption>Palette beside the timeline and whole-song overview below</figcaption>
-        </figure>
-      </div>
-      <p>
-        The console library groups riffs by musical style and type. The palette collects used riffs.
-        World View fits all 24 channels and 50 bars on one screen. Area selection marks two corners
-        before a copy, cut or paste.
-      </p>
-      <p>
-        The browser overview shows the entire current song. Click its map to choose a destination,
-        or specify a rectangle of channels and bars to copy. The starter library has twelve original
-        riffs and four original PCM sounds, a much smaller collection than the disc.
-      </p>
-      <p class="sources">
-        <a
-          href="https://archive.org/download/music-2000-europe-en-fr-de-es-it/Music2000_Manual.pdf#page=8"
-          >Manual, printed pp. 11–14</a
-        >
-        · <a href="https://gamefabrique.com/games/mtv-music-generator/">Full-colour riff palette</a>
-      </p>
-    </section>
-    <section id="screen-2">
-      <h2>Riff editor</h2>
-      <div class="pair">
-        <figure>
-          <a href="assets/original-riff.webp"
-            ><img src="assets/original-riff.webp" alt="A note grid and its parameter bank"
-          /></a>
-          <figcaption>A note grid and its parameter bank</figcaption>
-        </figure>
-        <figure>
-          <a href="assets/web-riff.webp"
-            ><img src="assets/web-riff.webp" alt="Sub circuit with one bass note selected"
-          /></a>
-          <figcaption>Sub circuit with one bass note selected</figcaption>
-        </figure>
-      </div>
-      <p>
-        The original places piano keys on the left and time across the grid. A note has its own
-        volume, bend and other parameters. The manual describes cloning a riff to change one
-        instance independently.
-      </p>
-      <p>
-        The web piano roll uses the same spatial arrangement. A click draws a note, dragging moves
-        it, and the side inspector changes length, velocity, repeat, pan, bend or vibrato. Choose <strong>Make independent</strong> before editing a single occurrence. Re-record this bar returns an accepted vocal take to
-        the riff.
-      </p>
-      <p class="sources">
-        <a
-          href="https://archive.org/download/music-2000-europe-en-fr-de-es-it/Music2000_Manual.pdf#page=10"
-          >Manual, printed pp. 15–20</a
-        >
-        ·
-        <a
-          href="https://www.timeextension.com/features/the-making-of-music-the-playstation-audio-creation-tool-from-wipeouts-tim-wright"
-          >Original riff screen and developer interview</a
-        >
-      </p>
-    </section>
-    <section id="screen-3">
-      <h2>Sample editor</h2>
-      <div class="pair">
-        <figure>
-          <a href="assets/original-selection.webp"
-            ><img
-              src="assets/original-selection.webp"
-              alt="Gameplay at 19:20 with a waveform selection"
-          /></a>
-          <figcaption>Gameplay at 19:20 with a waveform selection</figcaption>
-        </figure>
-        <figure>
-          <a href="assets/web-samples.webp"
-            ><img
-              src="assets/web-samples.webp"
-              alt="Pulse Lead with trim, loop, envelope and effects controls"
-          /></a>
-          <figcaption>Pulse Lead with trim, loop, envelope and effects controls</figcaption>
-        </figure>
-      </div>
-      <p>
-        The manual distinguishes the cursor, two selection boundaries and the loop point. Copy takes
-        the selected audio, paste inserts at the cursor, trim keeps the selection, and zoom
-        magnifies the editing area. A copied sample can also be mixed into another.
-      </p>
-      <p>
-        The browser provides draggable markers and exact numeric inputs for the same operations.
-        Selection effects process PCM. The source player auditions a local file and captures a
-        chosen excerpt at 44.1, 22.05 or 11.025 kHz.
-      </p>
-      <p class="sources">
-        <a
-          href="https://archive.org/download/music-2000-europe-en-fr-de-es-it/Music2000_Manual.pdf#page=16"
-          >Manual, printed pp. 23–26</a
-        >
-        ·
-        <a href="https://www.youtube.com/watch?v=8zicWQsoHX0&amp;t=1160s"
-          >Watch the sample editor at 19:20</a
-        >
-      </p>
-    </section>
-    <section id="screen-4">
-      <h2>Effects and mix automation</h2>
-      <div class="pair">
-        <figure>
-          <a href="assets/original-effects.webp"
-            ><img
-              src="assets/original-effects.webp"
-              alt="Note parameters and envelope graphs on the right"
-          /></a>
-          <figcaption>Note parameters and envelope graphs on the right</figcaption>
-        </figure>
-        <figure>
-          <a href="assets/web-mixer.webp"
-            ><img
-              src="assets/web-mixer.webp"
-              alt="Channel strips and the chord-bed automation curve"
-          /></a>
-          <figcaption>Channel strips and the chord-bed automation curve</figcaption>
-        </figure>
-      </div>
-      <p>
-        On PlayStation, selecting a note exposes its parameters and envelope controls. Song-level
-        controls can also change a riff’s level. This parameter bank is the closest counterpart to
-        the separate mixer page.
-      </p>
-      <p>
-        The web mixer adds channel strips with mute, solo, pan, echo, reverb and cutoff. Its
-        automation graph shows values interpolated between bar-level points. The conductor changes
-        tempo and transposition. The live player and stereo exporter share the mix graph.
-      </p>
-      <p class="sources">
-        <a
-          href="https://archive.org/download/music-2000-europe-en-fr-de-es-it/Music2000_Manual.pdf#page=11"
-          >Manual, printed pp. 17–18</a
-        >
-        ·
-        <a href="https://gamefabrique.com/games/mtv-music-generator/">Original parameter screen</a>
-      </p>
-    </section>
-    <section id="screen-5">
-      <h2>Video timeline</h2>
-      <div class="pair">
-        <figure>
-          <a href="assets/original-video.webp"
-            ><img src="assets/original-video.webp" alt="Coloured video lanes with a docked preview"
-          /></a>
-          <figcaption>Coloured video lanes with a docked preview</figcaption>
-        </figure>
-        <figure>
-          <a href="assets/web-video.webp"
-            ><img
-              src="assets/web-video.webp"
-              alt="Four scene lanes with independent camera and colour cues"
-          /></a>
-          <figcaption>Four scene lanes with independent camera and colour cues</figcaption>
-        </figure>
-      </div>
-      <p>
-        Music 2000 calls a timed visual sequence a chase. Four primary lanes share the original
-        timeline with camera and effect channels. A docked preview lets you watch the result while
-        editing.
-      </p>
-      <p>
-        The web editor puts the cue grid above its preview and inspector. Cues continue until
-        replaced on the same lane. Full screen presents the result, and Generate video builds cues
-        from the arrangement. The six supplied scene types and camera controls are simpler than the
-        original chase generator.
-      </p>
-      <p class="sources">
-        <a
-          href="https://archive.org/download/music-2000-europe-en-fr-de-es-it/Music2000_Manual.pdf#page=18"
-          >Manual, printed pp. 27–30</a
-        >
-        ·
-        <a
-          href="https://www.mobygames.com/game/4945/mtv-music-generator/screenshots/playstation/408640/"
-          >Original video editor</a
-        >
-      </p>
-    </section>
-    <section id="screen-6">
-      <h2>Four-player jam</h2>
-      <div class="pair">
-        <figure>
-          <a href="assets/original-jam.webp"
-            ><img
-              src="assets/original-jam.webp"
-              alt="Four controller quadrants around a common clock"
-          /></a>
-          <figcaption>Four controller quadrants around a common clock</figcaption>
-        </figure>
-        <figure>
-          <a href="assets/web-jam.webp"
-            ><img
-              src="assets/web-jam.webp"
-              alt="Four colour-coded player banks with two active loops"
-          /></a>
-          <figcaption>Four colour-coded player banks with two active loops</figcaption>
-        </figure>
-      </div>
-      <p>
-        Each PlayStation player owns a quadrant. Holding Start with a face button latches its riff. Holding left or right on the directional pad substitutes a break for the loops, which resume on release. Shoulder buttons trigger additional riffs manually.
-      </p>
-      <p>
-        In the browser, a single press latches a pad and a second press releases it. Each player has four assignable pads and keyboard shortcuts. Multiple
-        simultaneous triggers and releases can be recorded into editable regions. The original also
-        has separate manual triggers, directional breaks, a melody controller mode and a radial layout.
-      </p>
-      <p class="sources">
-        <a
-          href="https://archive.org/download/music-2000-europe-en-fr-de-es-it/Music2000_Manual.pdf#page=20"
-          >Manual, printed pp. 31–34</a
-        >
-        ·
-        <a
-          href="https://www.mobygames.com/game/4945/mtv-music-generator/screenshots/playstation/408643/"
-          >Original four-player screen</a
-        >
-      </p>
-    </section>
-    <section id="screen-7">
-      <h2>Song files and history</h2>
-      <div class="pair">
-        <figure>
-          <a href="assets/original-save.webp"
-            ><img
-              src="assets/original-save.webp"
-              alt="PlayStation file slots at 5:50 in recorded gameplay"
-          /></a>
-          <figcaption>PlayStation file slots at 5:50 in recorded gameplay</figcaption>
-        </figure>
-        <figure>
-          <a href="assets/web-history.webp"
-            ><img src="assets/web-history.webp" alt="Song versions and recoverable deletion"
-          /></a>
-          <figcaption>Song versions and recoverable deletion</figcaption>
-        </figure>
-      </div>
-      <p>
-        The manual describes selecting a memory card and a destination slot. Songs, riffs, videos
-        and jam setups can be stored separately.
-      </p>
-      <p>
-        The browser header selects locally saved songs. Project files carry the arrangement and
-        referenced sample audio together. History restores edits from the current visit and recovers
-        deleted songs. A conflicting sample ID on import gets a fresh ID so earlier songs keep their
-        audio.
-      </p>
-      <p class="sources">
-        <a
-          href="https://archive.org/download/music-2000-europe-en-fr-de-es-it/Music2000_Manual.pdf#page=21"
-          >Manual, printed pp. 33–36</a
-        >
-        ·
-        <a href="https://www.youtube.com/watch?v=idgj4jSz5Go&amp;t=350s"
-          >Watch the file screen at 5:50</a
-        >
-      </p>
-    </section>
-    <section id="voice">
-      <h2>Voice input and phone layout</h2>
-      <div class="pair phone">
-        <figure>
-          <a href="assets/web-voice.webp"
-            ><img
-              src="assets/web-voice.webp"
-              alt="Voice · checking the pulse of a transcribed beat"
-          /></a>
-          <figcaption>Voice · checking the pulse of a transcribed beat</figcaption>
-        </figure>
-        <figure>
-          <a href="assets/web-phone.webp"
-            ><img
-              src="assets/web-phone.webp"
-              alt="Phone · pinned channel names and horizontally scrollable timeline"
-          /></a>
-          <figcaption>Phone · pinned channel names and horizontally scrollable timeline</figcaption>
-        </figure>
-      </div>
-      <p>
-        Voice is a browser extension. Beatbox or sing a first take, check the proposed tempo, then
-        edit the notes. Later recordings can replace one instrument in one bar. On the phone, the
-        palette and timeline scroll while the channel names remain pinned.
-      </p>
-    </section>
-    <section id="footage">
-      <h2>Movement and control states</h2>
-      <video
-        controls
-        muted
-        playsinline
-        preload="metadata"
-        poster="assets/web-song.webp"
-        src="assets/studio-walkthrough.mp4"
-      ></video>
-      <p>
-        Silent capture of browser playback through Song, Video and Mixer. The original gameplay
-        links include audio and mode changes.
-      </p>
-      <div class="extra">
-        <figure>
-          <a href="assets/original-song.webp"
-            ><img src="assets/original-song.webp" alt="Song grid before a full arrangement"
-          /></a>
-          <figcaption>Song grid before a full arrangement</figcaption>
-        </figure>
-        <figure>
-          <a href="assets/original-samples.webp"
-            ><img src="assets/original-samples.webp" alt="Loaded sample list, 18:40"
-          /></a>
-          <figcaption>Loaded sample list, 18:40</figcaption>
-        </figure>
-        <figure>
-          <a href="assets/original-processing.webp"
-            ><img src="assets/original-processing.webp" alt="Processing a sample edit, 18:50"
-          /></a>
-          <figcaption>Processing a sample edit, 18:50</figcaption>
-        </figure>
-        <figure>
-          <a href="assets/original-wave.webp"
-            ><img src="assets/original-wave.webp" alt="Waveform editor on a filmed PlayStation"
-          /></a>
-          <figcaption>Waveform editor on a filmed PlayStation</figcaption>
-        </figure>
-        <figure>
-          <a href="assets/original-pitch.webp"
-            ><img src="assets/original-pitch.webp" alt="Pitch editing, 5:00"
-          /></a>
-          <figcaption>Pitch editing, 5:00</figcaption>
-        </figure>
-        <figure>
-          <a href="assets/original-playback.webp"
-            ><img src="assets/original-playback.webp" alt="Counters and navigation, 14:00"
-          /></a>
-          <figcaption>Counters and navigation, 14:00</figcaption>
-        </figure>
-      </div>
-      <p class="sources">
-        <a href="https://www.youtube.com/watch?v=idgj4jSz5Go">PS1 workflow and editing footage</a> ·
-        <a href="https://www.youtube.com/watch?v=8zicWQsoHX0">PS1 sample-editing footage</a> ·
-        <a href="https://archive.org/download/music-2000-europe-en-fr-de-es-it/Music2000_Manual.pdf"
-          >Original instruction manual</a
-        >
-      </p>
-    </section>
-    <section>
-      <h2>Where the comparison ends</h2>
-      <p>
-        The largest remaining differences are the original sound and visual libraries, detailed
-        per-note modulation and envelopes, shoulder-button jam mappings, and the original 3D chase
-        authoring system. The browser adds voice transcription, bar punch-in, DAW-style mixing and
-        portable stereo export.
-      </p>
-    </section>
-  </main>
+  <h1>Music 2000 and the browser console</h1>
+  <p>
+    Original PlayStation captures beside the working browser build. Both columns use the same
+    display size. Open a capture to inspect it at full resolution.
+  </p>
+  <nav>
+    <a href="/">Play the studio</a><a href="#playback">Watch playback</a
+    ><a href="workspace.html">Earlier workspace comparison</a
+    ><a href="https://archive.org/download/music-2000-europe-en-fr-de-es-it/Music2000_Manual.pdf"
+      >Instruction manual</a
+    >
+  </nav>
+  <section>
+    <h2>Song track</h2>
+    <div class="pair">
+      <figure>
+        <figcaption>PlayStation · TRANCE1</figcaption>
+        <a href="assets/original-arranged.webp"
+          ><img src="assets/original-arranged.webp" alt="PlayStation · TRANCE1"
+        /></a>
+      </figure>
+      <figure>
+        <figcaption>Browser · Ion Drive</figcaption>
+        <a href="assets/console-song.webp"
+          ><img src="assets/console-song.webp" alt="Browser · Ion Drive"
+        /></a>
+      </figure>
+    </div>
+    <p>
+      The toolbar occupies the top left. Tempo and position sit above a single action strip.
+      Eighteen bars run across the normal grid, with eight numbered channels visible. The icon marks
+      the top-left cell of a riff. The rest of the rectangle reserves its duration and channels. The
+      original’s four memory bars refer to console resources. The browser shows approximate project
+      usage.
+    </p>
+    <p class="source">
+      <a
+        href="https://archive.org/download/music-2000-europe-en-fr-de-es-it/Music2000_Manual.pdf#page=6"
+        >Manual, scan 6</a
+      >
+      ·
+      <a href="https://gamefabrique.com/games/mtv-music-generator/">Original capture or footage</a>
+    </p>
+  </section>
+  <section>
+    <h2>Riff library</h2>
+    <div class="pair">
+      <figure>
+        <figcaption>PlayStation · Library over the song track</figcaption>
+        <a href="assets/original-palette.webp"
+          ><img src="assets/original-palette.webp" alt="PlayStation · Library over the song track"
+        /></a>
+      </figure>
+      <figure>
+        <figcaption>Browser · Library open over Ion Drive</figcaption>
+        <a href="assets/console-library.webp"
+          ><img src="assets/console-library.webp" alt="Browser · Library open over Ion Drive"
+        /></a>
+      </figure>
+    </div>
+    <p>
+      The arrangement stays visible behind the library. On PlayStation, Start auditions the
+      highlighted riff, Cross loads it, and Cross on an empty cell pastes. The browser uses the same
+      sequence. Arrows navigate and Space auditions. The included original riffs form a smaller
+      instrument-grouped library.
+    </p>
+    <p class="source">
+      <a
+        href="https://archive.org/download/music-2000-europe-en-fr-de-es-it/Music2000_Manual.pdf#page=8"
+        >Manual, scan 8</a
+      >
+      ·
+      <a href="https://gamefabrique.com/games/mtv-music-generator/">Original capture or footage</a>
+    </p>
+  </section>
+  <section>
+    <h2>Riff editor</h2>
+    <div class="pair">
+      <figure>
+        <figcaption>PlayStation · Keyboard and note parameters</figcaption>
+        <a href="assets/original-riff.webp"
+          ><img src="assets/original-riff.webp" alt="PlayStation · Keyboard and note parameters"
+        /></a>
+      </figure>
+      <figure>
+        <figcaption>Browser · Multi-channel riff with its first channel selected</figcaption>
+        <a href="assets/console-riff.webp"
+          ><img
+            src="assets/console-riff.webp"
+            alt="Browser · Multi-channel riff with its first channel selected"
+        /></a>
+      </figure>
+    </div>
+    <p>
+      Pitch runs vertically and time runs horizontally. Other channels’ notes are dimmed. The bottom
+      buttons select the channel you edit. The right-hand parameter bank changes the selected note’s
+      playback. Double-click a song block, or move onto it and press R.
+    </p>
+    <p class="source">
+      <a
+        href="https://archive.org/download/music-2000-europe-en-fr-de-es-it/Music2000_Manual.pdf#page=10"
+        >Manual, scan 10</a
+      >
+      ·
+      <a
+        href="https://www.timeextension.com/features/the-making-of-music-the-playstation-audio-creation-tool-from-wipeouts-tim-wright"
+        >Original capture or footage</a
+      >
+    </p>
+  </section>
+  <section>
+    <h2>Note envelopes</h2>
+    <div class="pair">
+      <figure>
+        <figcaption>PlayStation · The original note parameter bank</figcaption>
+        <a href="assets/original-effects.webp"
+          ><img
+            src="assets/original-effects.webp"
+            alt="PlayStation · The original note parameter bank"
+        /></a>
+      </figure>
+      <figure>
+        <figcaption>Browser · A volume envelope opened from the parameter bank</figcaption>
+        <a href="assets/console-envelope.webp"
+          ><img
+            src="assets/console-envelope.webp"
+            alt="Browser · A volume envelope opened from the parameter bank"
+        /></a>
+      </figure>
+    </div>
+    <p>
+      Music 2000 lets you edit volume, pan and pitch over a note’s lifetime. The browser opens a
+      point graph for each. Pick a shape, add a point or delete an interior point. The audio engine
+      interpolates between points during playback and WAV export.
+    </p>
+    <p class="source">
+      <a
+        href="https://archive.org/download/music-2000-europe-en-fr-de-es-it/Music2000_Manual.pdf#page=11"
+        >Manual, scan 11</a
+      >
+      ·
+      <a href="https://gamefabrique.com/games/mtv-music-generator/">Original capture or footage</a>
+    </p>
+  </section>
+  <section>
+    <h2>Sample editor</h2>
+    <div class="pair">
+      <figure>
+        <figcaption>PlayStation · Sample waveform on a filmed PlayStation</figcaption>
+        <a href="assets/original-wave.webp"
+          ><img
+            src="assets/original-wave.webp"
+            alt="PlayStation · Sample waveform on a filmed PlayStation"
+        /></a>
+      </figure>
+      <figure>
+        <figcaption>Browser · Pulse Lead and its live markers</figcaption>
+        <a href="assets/console-sample.webp"
+          ><img src="assets/console-sample.webp" alt="Browser · Pulse Lead and its live markers"
+        /></a>
+      </figure>
+    </div>
+    <p>
+      The manual distinguishes the play cursor, two selection boundaries and loop point. Choose a
+      marker before clicking the waveform. The readouts show frame positions. The menu provides
+      selection editing, zoom, playback and effects. The console’s recording source is a local file
+      or microphone.
+    </p>
+    <p class="source">
+      <a
+        href="https://archive.org/download/music-2000-europe-en-fr-de-es-it/Music2000_Manual.pdf#page=16"
+        >Manual, scan 16</a
+      >
+      ·
+      <a href="https://www.youtube.com/watch?v=8zicWQsoHX0&amp;t=1160s"
+        >Original capture or footage</a
+      >
+    </p>
+  </section>
+  <section>
+    <h2>Video track</h2>
+    <div class="pair">
+      <figure>
+        <figcaption>PlayStation · Chase channels and preview</figcaption>
+        <a href="assets/original-video.webp"
+          ><img src="assets/original-video.webp" alt="PlayStation · Chase channels and preview"
+        /></a>
+      </figure>
+      <figure>
+        <figcaption>Browser · Four scene channels, camera, effects and preview</figcaption>
+        <a href="assets/console-video.webp"
+          ><img
+            src="assets/console-video.webp"
+            alt="Browser · Four scene channels, camera, effects and preview"
+        /></a>
+      </figure>
+    </div>
+    <p>
+      Both timelines put the preview inside the lower-right corner. Click a channel and bar to place
+      a cue. The browser renderer draws the preview from the song. The procedural scenes and their
+      camera controls cover a smaller range than the original 3D chase editor.
+    </p>
+    <p class="source">
+      <a
+        href="https://archive.org/download/music-2000-europe-en-fr-de-es-it/Music2000_Manual.pdf#page=18"
+        >Manual, scan 18</a
+      >
+      ·
+      <a
+        href="https://www.mobygames.com/game/4945/mtv-music-generator/screenshots/playstation/408640/"
+        >Original capture or footage</a
+      >
+    </p>
+  </section>
+  <section>
+    <h2>Music Jam</h2>
+    <div class="pair">
+      <figure>
+        <figcaption>PlayStation · Four controller quadrants</figcaption>
+        <a href="assets/original-jam.webp"
+          ><img src="assets/original-jam.webp" alt="PlayStation · Four controller quadrants"
+        /></a>
+      </figure>
+      <figure>
+        <figcaption>Browser · Four working players around the clock</figcaption>
+        <a href="assets/console-jam.webp"
+          ><img src="assets/console-jam.webp" alt="Browser · Four working players around the clock"
+        /></a>
+      </figure>
+    </div>
+    <p>
+      In the original, a controller owns a quadrant. Holding Start with a face button latches the
+      riff. Directional breaks temporarily replace loops and shoulder buttons add manually triggered
+      riffs. The browser maps those controls on standard gamepads. Click a face pad to latch with a
+      mouse, or select melody mode through the player’s directional pad.
+    </p>
+    <p class="source">
+      <a
+        href="https://archive.org/download/music-2000-europe-en-fr-de-es-it/Music2000_Manual.pdf#page=20"
+        >Manual, scan 20</a
+      >
+      ·
+      <a
+        href="https://www.mobygames.com/game/4945/mtv-music-generator/screenshots/playstation/408643/"
+        >Original capture or footage</a
+      >
+    </p>
+  </section>
+  <section>
+    <h2>Load and save</h2>
+    <div class="pair">
+      <figure>
+        <figcaption>PlayStation · Memory-card slots in gameplay</figcaption>
+        <a href="assets/original-save.webp"
+          ><img src="assets/original-save.webp" alt="PlayStation · Memory-card slots in gameplay"
+        /></a>
+      </figure>
+      <figure>
+        <figcaption>Browser · Browser song slots and demo disc</figcaption>
+        <a href="assets/console-files.webp"
+          ><img src="assets/console-files.webp" alt="Browser · Browser song slots and demo disc"
+        /></a>
+      </figure>
+    </div>
+    <p>
+      The original selects a card and one of fifteen visible slots. Browser slots load local
+      projects. The green disc selector opens the supplied console demo. Files can also travel as
+      portable projects containing sample audio, or as stereo WAVs.
+    </p>
+    <p class="source">
+      <a
+        href="https://archive.org/download/music-2000-europe-en-fr-de-es-it/Music2000_Manual.pdf#page=21"
+        >Manual, scan 21</a
+      >
+      ·
+      <a href="https://www.youtube.com/watch?v=idgj4jSz5Go&amp;t=350s"
+        >Original capture or footage</a
+      >
+    </p>
+  </section>
+  <section>
+    <h2>World view, source player and phone</h2>
+    <div class="more">
+      <figure>
+        <figcaption>World view · 24 channels, 50 bars</figcaption>
+        <a href="assets/console-world.webp"
+          ><img src="assets/console-world.webp" alt="World view · 24 channels, 50 bars"
+        /></a>
+      </figure>
+      <figure>
+        <figcaption>CD player · local audio and sampling</figcaption>
+        <a href="assets/console-cd.webp"
+          ><img src="assets/console-cd.webp" alt="CD player · local audio and sampling"
+        /></a>
+      </figure>
+      <figure>
+        <figcaption>Portrait phone · the same 4:3 screen</figcaption>
+        <a href="assets/console-phone.webp"
+          ><img src="assets/console-phone.webp" alt="Portrait phone · the same 4:3 screen"
+        /></a>
+      </figure>
+      <figure>
+        <figcaption>Voice recorder · browser extension</figcaption>
+        <a href="assets/web-voice.webp"
+          ><img src="assets/web-voice.webp" alt="Voice recorder · browser extension"
+        /></a>
+      </figure>
+    </div>
+  </section>
+  <section id="playback">
+    <h2>Playback</h2>
+    <video
+      controls
+      playsinline
+      muted
+      preload="metadata"
+      poster="assets/console-song.webp"
+      src="assets/console-playback.mp4"
+    ></video>
+    <p>Silent screen recording of live song playback, the video timeline and a two-player jam.</p>
+  </section>
+  <section>
+    <h2>Remaining differences</h2>
+    <p>
+      The browser has original artwork and a small original sound library. Its type, textures,
+      instruments and visual objects differ from the disc. The PlayStation’s AM modulation channel
+      and full 3D chase authoring are outstanding. Local files and browser storage stand in for
+      physical CDs and memory cards.
+    </p>
+  </section>
 </html>

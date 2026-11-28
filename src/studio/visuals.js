@@ -157,6 +157,42 @@ export function visuals(host, s, bar, seek, change, state) {
           );
         }
       }
+      if (c.shape === 'Terrain') {
+        const sky = ctx.createLinearGradient(0, -h / 2, 0, h / 8);
+        sky.addColorStop(0, '#df4a09');
+        sky.addColorStop(0.72, '#ffae19');
+        sky.addColorStop(1, '#ba430c');
+        ctx.fillStyle = sky;
+        ctx.fillRect(-w, -h, w * 2, h * 2);
+        const line = (x, d) => {
+          const z = d + t * 0.9,
+            ridge =
+              Math.sin(x * 0.014 + z * 0.8) * 19 +
+              Math.cos(x * 0.026 - z * 0.62) * 11 +
+              Math.sin(x * 0.052 + z * 1.7) * 7 +
+              Math.sin(x * 0.11 + z * 2.7) * 2.5;
+          return -h * 0.13 + d * d * 0.45 - ridge * (0.33 + d * 0.06);
+        };
+        for (let d = 0; d < 28; d++)
+          for (let x = -w; x < w; x += 8) {
+            const y = line(x, d),
+              right = line(x + 8, d),
+              next = line(x, d + 1);
+            const lit = Math.round(
+              Math.max(0, Math.min(1, 0.6 + (right - y) * 0.028 + (next - y) * 0.009)) * 50,
+            );
+            ctx.fillStyle = 'hsl(' + (16 + d * 0.12) + ' 98% ' + (8 + lit * 0.9) + '%)';
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(x + 8.5, right);
+            ctx.lineTo(x + 8.5, line(x + 8, d + 1) + 1);
+            ctx.lineTo(x, next + 1);
+            ctx.closePath();
+            ctx.fill();
+          }
+        ctx.restore();
+        continue;
+      }
       for (let i = 0; i < 24; i++) {
         const p = (i / 24 + t * 0.12) % 1,
           z = p * p * 310 + 4;
@@ -193,15 +229,6 @@ export function visuals(host, s, bar, seek, change, state) {
             0,
             Math.PI * 2,
           );
-        }
-        if (c.shape === 'Terrain') {
-          for (let k = 0; k <= 90; k++) {
-            const x = (k / 90 - 0.5) * w,
-              y =
-                (p - 0.28) * 180 -
-                Math.sin(k * 0.16 + t * 2 + p * 6) * Math.cos(k * 0.06 - p * 5) * 40 * p;
-            k ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
-          }
         }
         ctx.stroke();
       }

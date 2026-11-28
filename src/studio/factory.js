@@ -120,3 +120,45 @@ export function demoSong() {
   ];
   return s;
 }
+
+// A two-bar riff can carry more than one instrument. Its rectangle reserves those channels.
+export function consoleDemo() {
+  const s = emptySong(),
+    sources = factoryRiffs();
+  s.id = 'factory-ion-drive';
+  s.name = 'Ion Drive';
+  s.bpm = 130;
+  s.bars = 32;
+  s.lanes = Array.from({ length: 10 }, (_, i) =>
+    makeLane('Channel ' + String(i + 1).padStart(2, '0')),
+  );
+  function layer(name, parts, color) {
+    const r = { id: uid(), name, bars: 2, channels: parts.length, color, notes: [] };
+    parts.forEach((base, channel) => {
+      for (let bar = 0; bar < 2; bar++)
+        for (const n of base.notes) r.notes.push({ ...n, channel, step: n.step + bar * 16 });
+    });
+    s.riffs.push(r);
+    return r;
+  }
+  const sync = layer('Sync pulse', [sources[7], sources[0]], 0);
+  const bass = layer('Basstron', [sources[2], sources[5]], 1);
+  const lead = layer('High wire', [sources[10]], 2);
+  const shaker = layer('Maraca rush', [sources[4], sources[1]], 3);
+  const pads = layer('Night strings', [sources[5]], 4);
+  const accent = layer('Sync accent', [sources[11], sources[8]], 5);
+  for (let b = 0; b < s.bars; b += 2) {
+    placeClip(s, s.lanes[0].id, b % 12 >= 8 ? accent.id : sync.id, b);
+    if (b >= 2 && b < 30) placeClip(s, s.lanes[2].id, bass.id, b);
+    if (b >= 4 && b < 26) placeClip(s, s.lanes[4].id, lead.id, b);
+    if (b >= 8 && b < 30) placeClip(s, s.lanes[5].id, shaker.id, b);
+    if (b % 8 === 6) placeClip(s, s.lanes[7].id, pads.id, b);
+  }
+  s.riffs.push(...sources);
+  s.visuals = [
+    { bar: 0, shape: 'Terrain', color: 4, speed: 1 },
+    { bar: 4, shape: 'Orbit', layer: 1, color: 5, speed: 1 },
+    { bar: 8, shape: 'Tunnel', color: 3, speed: 1 },
+  ];
+  return s;
+}

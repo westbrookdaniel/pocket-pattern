@@ -1,5 +1,5 @@
 import { validSong, emptySong } from './project.js';
-import { demoSong, factoryRiffs } from './factory.js';
+import { demoSong, factoryRiffs, consoleDemo } from './factory.js';
 
 const key = 'pocket-studio.library.v1';
 function entry(song) {
@@ -24,8 +24,9 @@ function initial(storage) {
     const previous = JSON.parse(storage?.getItem('pocket-studio.song.v1'));
     if (validSong(previous)) song = previous;
   } catch {}
-  song ??= demoSong();
-  return { current: song.id, songs: [entry(song)], deleted: [] };
+  if (song) return { current: song.id, songs: [entry(song)], deleted: [] };
+  const demo = consoleDemo();
+  return { current: demo.id, songs: [entry(demoSong()), entry(demo)], deleted: [] };
 }
 export function session(storage, onWarning) {
   const lib = initial(storage);

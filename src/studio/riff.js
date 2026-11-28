@@ -44,6 +44,23 @@ export function riffEditor(host, s, view, { change, choose, newRiff, samples, au
     view.low = voice.value === 'Drums' ? 36 : voice.value === 'Bass' ? 36 : 60;
     view.redraw();
   };
+  if ((r.channels ?? 1) > 1) {
+    const channel = node('select');
+    for (let i = 0; i < r.channels; i++) channel.add(new Option(String(i + 1), i));
+    channel.value = view.channel ?? 0;
+    channel.onchange = () => {
+      view.channel = Number(channel.value);
+      const n = r.notes.find((n) => (n.channel ?? 0) === view.channel);
+      if (n) {
+        view.instrument = n.instrument;
+        view.sampleId = n.sampleId;
+        view.low = Math.floor(n.pitch / 12) * 12;
+      }
+      view.note = null;
+      view.redraw();
+    };
+    fields.append(label('Riff channel', channel));
+  }
   fields.append(label('Name', title), label('Bars', bars), label('Instrument', voice));
   if (view.instrument === 'Sample') {
     samples.forEach((s) => sample.add(new Option(s.name, s.id)));
@@ -68,6 +85,7 @@ export function riffEditor(host, s, view, { change, choose, newRiff, samples, au
       ? [42, 38, 36]
       : Array.from({ length: 13 }, (_, i) => view.low + 12 - i);
   const belongs = (n) =>
+    (n.channel ?? 0) === (view.channel ?? 0) &&
     n.instrument === view.instrument &&
     (view.instrument !== 'Sample' || n.sampleId === view.sampleId);
   for (const pitch of pitches) {
@@ -108,7 +126,14 @@ export function riffEditor(host, s, view, { change, choose, newRiff, samples, au
             return;
           }
           view.note = r.notes.length;
-          const note = { step, length: 1, pitch, velocity: 0.8, instrument: view.instrument };
+          const note = {
+            step,
+            channel: view.channel ?? 0,
+            length: 1,
+            pitch,
+            velocity: 0.8,
+            instrument: view.instrument,
+          };
           if (note.instrument === 'Sample') note.sampleId = view.sampleId;
           edit('draw note', (r) => r.notes.push(note));
           audition(note);
@@ -139,6 +164,7 @@ export function riffEditor(host, s, view, { change, choose, newRiff, samples, au
           const held = r.notes[i];
           held.step = step;
           held.pitch = pitch;
+          held.channel = view.channel ?? 0;
           held.length = Math.min(held.length, r.bars * 16 - step);
         });
       };
